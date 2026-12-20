@@ -36,8 +36,6 @@ describe("SetRegisterPasswordForm", () => {
       <SetRegisterPasswordForm
         passwordComplexitySettings={defaultComplexitySettings}
         email="test@example.com"
-        firstname="Test"
-        lastname="User"
         organization="org-1"
       />,
     );

@@ -13,7 +13,7 @@ export default async function CompleteRegistrationPage(props: {
   params: Promise<{ provider: string }>;
 }) {
   const searchParams = await props.searchParams;
-  const { id, token, requestId, organization, idpUserName, givenName, familyName, email, flowFingerprint } = searchParams;
+  const { id, token, requestId, organization, idpUserName, email, flowFingerprint } = searchParams;
 
   const _headers = await headers();
   const { serviceConfig } = getServiceConfig(_headers);
@@ -40,8 +40,6 @@ export default async function CompleteRegistrationPage(props: {
           idpUserName={idpUserName}
           defaultValues={{
             email: email || "",
-            firstname: givenName || "",
-            lastname: familyName || "",
           }}
           requestId={requestId}
           organization={organization}

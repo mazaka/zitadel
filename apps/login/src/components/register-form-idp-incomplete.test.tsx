@@ -31,8 +31,14 @@ describe("RegisterFormIDPIncomplete", () => {
     expect(getByTestId("username-text-input")).toHaveFocus();
   });
 
-  test("should autofocus the firstname input when idpUserName is provided", () => {
+  test("should autofocus the email input when idpUserName is provided", () => {
     const { getByTestId } = render(<RegisterFormIDPIncomplete {...defaultProps} idpUserName="existing-user" />);
-    expect(getByTestId("firstname-text-input")).toHaveFocus();
+    expect(getByTestId("email-text-input")).toHaveFocus();
+  });
+
+  test("should not render name fields", () => {
+    const { queryByTestId } = render(<RegisterFormIDPIncomplete {...defaultProps} idpUserName="existing-user" />);
+    expect(queryByTestId("firstname-text-input")).toBeNull();
+    expect(queryByTestId("lastname-text-input")).toBeNull();
   });
 });

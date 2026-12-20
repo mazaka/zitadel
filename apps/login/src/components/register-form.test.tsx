@@ -25,8 +25,14 @@ const defaultLegal = create(LegalAndSupportSettingsSchema, {});
 describe("RegisterForm", () => {
   afterEach(cleanup);
 
-  test("should autofocus the firstname input on mount", () => {
+  test("should autofocus the email input on mount", () => {
     const { getByTestId } = render(<RegisterForm legal={defaultLegal} organization="org-1" idpCount={0} />);
-    expect(getByTestId("firstname-text-input")).toHaveFocus();
+    expect(getByTestId("email-text-input")).toHaveFocus();
+  });
+
+  test("should not render name fields", () => {
+    const { queryByTestId } = render(<RegisterForm legal={defaultLegal} organization="org-1" idpCount={0} />);
+    expect(queryByTestId("firstname-text-input")).toBeNull();
+    expect(queryByTestId("lastname-text-input")).toBeNull();
   });
 });

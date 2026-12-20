@@ -51,8 +51,6 @@ vi.mock("next/headers", () => ({
 
 const command = {
   email: "new@example.com",
-  firstName: "New",
-  lastName: "User",
   organization: "org-1",
   idpIntent: { idpIntentId: "intent-1", idpIntentToken: "intent-token-1" },
   idpUserName: "typed-name",

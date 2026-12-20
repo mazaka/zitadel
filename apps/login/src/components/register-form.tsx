@@ -20,16 +20,12 @@ import { Translated } from "./translated";
 
 type Inputs =
   | {
-      firstname: string;
-      lastname: string;
       email: string;
     }
   | FieldValues;
 
 type Props = {
   legal: LegalAndSupportSettings;
-  firstname?: string;
-  lastname?: string;
   email?: string;
   organization: string;
   requestId?: string;
@@ -37,22 +33,11 @@ type Props = {
   idpCount: number;
 };
 
-export function RegisterForm({
-  legal,
-  email,
-  firstname,
-  lastname,
-  organization,
-  requestId,
-  loginSettings,
-  idpCount = 0,
-}: Props) {
+export function RegisterForm({ legal, email, organization, requestId, loginSettings, idpCount = 0 }: Props) {
   const { register, handleSubmit, formState } = useForm<Inputs>({
     mode: "onChange",
     defaultValues: {
       email: email ?? "",
-      firstname: firstname ?? "",
-      lastname: lastname ?? "",
     },
   });
 
@@ -71,8 +56,6 @@ export function RegisterForm({
       const response = await runAction(() =>
         registerUser({
           email: values.email,
-          firstName: values.firstname,
-          lastName: values.lastname,
           organization: organization,
           requestId: requestId,
         }),
@@ -89,7 +72,7 @@ export function RegisterForm({
   }
 
   async function submitAndContinue(value: Inputs, withPassword: boolean = false) {
-    const registerParams: any = value;
+    const registerParams: Record<string, string> = { email: value.email };
 
     if (organization) {
       registerParams.organization = organization;
@@ -119,33 +102,11 @@ export function RegisterForm({
     <>
       <form className="w-full">
         <div className="mb-4 grid grid-cols-2 gap-4">
-          <div className="">
-            <TextInput
-              type="firstname"
-              autoComplete="firstname"
-              autoFocus
-              required
-              {...register("firstname", { required: t("required.firstname") })}
-              label={t("labels.firstname")}
-              error={errors.firstname?.message as string}
-              data-testid="firstname-text-input"
-            />
-          </div>
-          <div className="">
-            <TextInput
-              type="lastname"
-              autoComplete="lastname"
-              required
-              {...register("lastname", { required: t("required.lastname") })}
-              label={t("labels.lastname")}
-              error={errors.lastname?.message as string}
-              data-testid="lastname-text-input"
-            />
-          </div>
           <div className="col-span-2">
             <TextInput
               type="email"
               autoComplete="email"
+              autoFocus
               required
               {...register("email", { required: t("required.email") })}
               label={t("labels.email")}
