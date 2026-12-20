@@ -51,8 +51,6 @@ vi.mock("next-intl/server", () => ({
 describe("registerUserAndLinkToIDP", () => {
   const command = {
     email: "test@example.com",
-    firstName: "Test",
-    lastName: "User",
     organization: "org123",
     requestId: "req123",
     idpIntent: { idpIntentId: "intent123", idpIntentToken: "token123" },

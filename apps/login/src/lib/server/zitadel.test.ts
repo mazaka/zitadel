@@ -1,6 +1,8 @@
 import { createServiceForHost } from "@/lib/server/service";
-import { addHumanUser, startIdentityProviderFlow } from "@/lib/server/zitadel";
+import { addHumanUser, createUser, startIdentityProviderFlow, updateUser } from "@/lib/server/zitadel";
+import { create } from "@zitadel/client";
 import { TextQueryMethod } from "@zitadel/proto/zitadel/object/v2/object_pb";
+import { CreateUserRequestSchema, UpdateUserRequestSchema } from "@zitadel/proto/zitadel/user/v2/user_service_pb";
 import { getLocale } from "next-intl/server";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -31,16 +33,60 @@ describe("addHumanUser", () => {
     await addHumanUser({
       serviceConfig: { baseUrl: "https://api.example.com" },
       email: "user@example.com",
-      firstName: "Test",
-      lastName: "User",
       organization: "test-org",
     });
 
     expect(add).toHaveBeenCalledWith(
       expect.objectContaining({
-        profile: expect.objectContaining({ givenName: "Test", familyName: "User", preferredLanguage: locale }),
+        profile: expect.objectContaining({
+          givenName: "-",
+          familyName: "-",
+          displayName: "-",
+          nickName: "",
+          preferredLanguage: locale,
+        }),
       }),
     );
+  });
+});
+
+describe("user writes never carry names", () => {
+  const createUserMock = vi.fn().mockResolvedValue({ id: "user123" });
+  const updateUserMock = vi.fn().mockResolvedValue({});
+  const serviceConfig = { baseUrl: "https://api.example.com" };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(createServiceForHost).mockResolvedValue({
+      createUser: createUserMock,
+      updateUser: updateUserMock,
+    } as any);
+  });
+
+  test("createUser replaces names from an IdP with the placeholder", async () => {
+    await createUser({
+      serviceConfig,
+      request: create(CreateUserRequestSchema, {
+        organizationId: "org-1",
+        userType: { case: "human", value: { profile: { givenName: "Max", familyName: "Muster", nickName: "maxi" } } },
+      }),
+    });
+
+    const sent = createUserMock.mock.calls[0][0];
+    expect(sent.userType.value.profile).toMatchObject({ givenName: "-", familyName: "-", displayName: "-", nickName: "" });
+  });
+
+  test("updateUser drops names from an IdP update", async () => {
+    await updateUser({
+      serviceConfig,
+      request: create(UpdateUserRequestSchema, {
+        userId: "u1",
+        userType: { case: "human", value: { profile: { givenName: "Max", familyName: "Muster" } } },
+      }),
+    });
+
+    const sent = updateUserMock.mock.calls[0][0];
+    expect(sent.userType.value.profile).toBeUndefined();
   });
 });
 

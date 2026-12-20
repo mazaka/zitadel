@@ -1188,98 +1188,29 @@ describe("processIDPCallback", () => {
       expect(result.error).toBe("Session error");
     });
 
-    test("should redirect to complete registration when givenName is missing", async () => {
+    test.each([
+      ["givenName is missing", { givenName: "", familyName: "User", displayName: "User" }],
+      ["familyName is missing", { givenName: "Test", familyName: "", displayName: "Test" }],
+      ["both names are missing", { givenName: "", familyName: "", displayName: "" }],
+      ["profile is undefined", undefined],
+    ])("should auto-create without complete registration when %s (names are a fixed placeholder)", async (_, profile) => {
       mockRetrieveIDPIntent.mockResolvedValue({
         ...defaultIntent,
         userId: undefined,
         addHumanUser: {
           ...defaultIntent.addHumanUser,
-          profile: {
-            givenName: "",
-            familyName: "User",
-            displayName: "User",
-          },
+          profile,
         },
       });
+      mockCreateUser.mockResolvedValue({ id: "newuser123" });
 
       const result = await processIDPCallback(defaultParams);
 
-      expect(mockCreateUser).not.toHaveBeenCalled();
-      expect(result.redirect).toContain("/idp/google/complete-registration");
-      expect(result.redirect).toContain("id=intent123");
-      expect(result.redirect).toContain("token=token123");
-      expect(result.redirect).toContain("organization=org123");
-      expect(result.redirect).toContain("familyName=User");
-      const params = new URLSearchParams(result.redirect!.split("?")[1]);
-      expect(params.get("flowFingerprint")).toBe(defaultParams.flowFingerprint);
+      expect(mockCreateUser).toHaveBeenCalled();
+      expect(result.redirect ?? "").not.toContain("complete-registration");
     });
 
-    test("should redirect to complete registration when familyName is missing", async () => {
-      mockRetrieveIDPIntent.mockResolvedValue({
-        ...defaultIntent,
-        userId: undefined,
-        addHumanUser: {
-          ...defaultIntent.addHumanUser,
-          profile: {
-            givenName: "Test",
-            familyName: "",
-            displayName: "Test",
-          },
-        },
-      });
-
-      const result = await processIDPCallback(defaultParams);
-
-      expect(mockCreateUser).not.toHaveBeenCalled();
-      expect(result.redirect).toContain("/idp/google/complete-registration");
-      expect(result.redirect).toContain("id=intent123");
-      expect(result.redirect).toContain("token=token123");
-      expect(result.redirect).toContain("organization=org123");
-      expect(result.redirect).toContain("givenName=Test");
-    });
-
-    test("should redirect to complete registration when both givenName and familyName are missing", async () => {
-      mockRetrieveIDPIntent.mockResolvedValue({
-        ...defaultIntent,
-        userId: undefined,
-        addHumanUser: {
-          ...defaultIntent.addHumanUser,
-          profile: {
-            givenName: "",
-            familyName: "",
-            displayName: "",
-          },
-        },
-      });
-
-      const result = await processIDPCallback(defaultParams);
-
-      expect(mockCreateUser).not.toHaveBeenCalled();
-      expect(result.redirect).toContain("/idp/google/complete-registration");
-      expect(result.redirect).toContain("id=intent123");
-      expect(result.redirect).toContain("token=token123");
-      expect(result.redirect).toContain("organization=org123");
-    });
-
-    test("should redirect to complete registration when profile is undefined", async () => {
-      mockRetrieveIDPIntent.mockResolvedValue({
-        ...defaultIntent,
-        userId: undefined,
-        addHumanUser: {
-          ...defaultIntent.addHumanUser,
-          profile: undefined,
-        },
-      });
-
-      const result = await processIDPCallback(defaultParams);
-
-      expect(mockCreateUser).not.toHaveBeenCalled();
-      expect(result.redirect).toContain("/idp/google/complete-registration");
-      expect(result.redirect).toContain("id=intent123");
-      expect(result.redirect).toContain("token=token123");
-    });
-
-    test("should use fallback organization when required fields missing and no org provided", async () => {
+    test("should use fallback organization for auto-creation when no org provided", async () => {
       mockRetrieveIDPIntent.mockResolvedValue({
         ...defaultIntent,
         userId: undefined,
@@ -1293,16 +1224,17 @@ describe("processIDPCallback", () => {
         },
       });
       mockGetDefaultOrg.mockResolvedValue({ id: "default-org" });
+      mockCreateUser.mockResolvedValue({ id: "newuser123" });
 
-      const result = await processIDPCallback({
+      await processIDPCallback({
         ...defaultParams,
         organization: undefined,
       });
 
       expect(mockGetDefaultOrg).toHaveBeenCalled();
-      expect(mockCreateUser).not.toHaveBeenCalled();
-      expect(result.redirect).toContain("/idp/google/complete-registration");
-      expect(result.redirect).toContain("organization=default-org");
+      expect(mockCreateUser).toHaveBeenCalledWith(
+        expect.objectContaining({ request: expect.objectContaining({ organizationId: "default-org" }) }),
+      );
     });
   });
 
@@ -1334,8 +1266,8 @@ describe("processIDPCallback", () => {
       expect(result.redirect).toContain("idpId=idp123");
       expect(result.redirect).toContain("idpUserId=user123");
       expect(result.redirect).toContain("idpUserName=testuser");
-      expect(result.redirect).toContain("givenName=Test");
-      expect(result.redirect).toContain("familyName=User");
+      expect(result.redirect).not.toContain("givenName");
+      expect(result.redirect).not.toContain("familyName");
       expect(result.redirect).toContain("email=test%40example.com");
       // the complete-registration form must stay bound to this browser
       const params = new URLSearchParams(result.redirect!.split("?")[1]);

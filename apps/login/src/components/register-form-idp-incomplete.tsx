@@ -16,8 +16,6 @@ import { Translated } from "./translated";
 
 type Inputs =
   | {
-      firstname: string;
-      lastname: string;
       email: string;
       username?: string;
     }
@@ -31,8 +29,6 @@ type Props = {
     idpIntentToken: string;
   };
   defaultValues?: {
-    firstname?: string;
-    lastname?: string;
     email?: string;
   };
   idpUserName?: string;
@@ -51,8 +47,6 @@ export function RegisterFormIDPIncomplete({
     mode: "onChange",
     defaultValues: {
       email: defaultValues?.email ?? "",
-      firstname: defaultValues?.firstname ?? "",
-      lastname: defaultValues?.lastname ?? "",
     },
   });
 
@@ -70,8 +64,6 @@ export function RegisterFormIDPIncomplete({
         registerUserAndLinkToIDP({
           idpUserName: idpUserName ? idpUserName : values.username,
           email: values.email,
-          firstName: values.firstname,
-          lastName: values.lastname,
           organization: organization,
           requestId: requestId,
           idpIntent: idpIntent,
@@ -107,35 +99,11 @@ export function RegisterFormIDPIncomplete({
               />
             </div>
           )}
-          <div className="grid grid-cols-2 gap-4">
-            <div className="">
-              <TextInput
-                type="firstname"
-                autoComplete="firstname"
-                autoFocus={!!idpUserName}
-                required
-                {...register("firstname", { required: t("required.firstname") })}
-                label={t("labels.firstname")}
-                error={errors.firstname?.message as string}
-                data-testid="firstname-text-input"
-              />
-            </div>
-            <div className="">
-              <TextInput
-                type="lastname"
-                autoComplete="lastname"
-                required
-                {...register("lastname", { required: t("required.lastname") })}
-                label={t("labels.lastname")}
-                error={errors.lastname?.message as string}
-                data-testid="lastname-text-input"
-              />
-            </div>
-          </div>
           <div className="">
             <TextInput
               type="email"
               autoComplete="email"
+              autoFocus={!!idpUserName}
               required
               {...register("email", { required: t("required.email") })}
               label={t("labels.email")}

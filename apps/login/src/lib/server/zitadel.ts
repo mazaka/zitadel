@@ -37,6 +37,13 @@ import { getLocale, getTranslations } from "next-intl/server";
 
 import { getUserAgent } from "@/lib/server/fingerprint";
 
+import {
+  addHumanUserWithPlaceholder,
+  createUserWithPlaceholder,
+  placeholderProfile,
+  updateHumanWithoutProfile,
+  updateUserWithoutNames,
+} from "@/lib/asncy/profile";
 import { PromiseCache } from "@/lib/server/cache";
 import { applyCustomHeaders } from "@/lib/server/custom-headers";
 import { errorClassificationInterceptor, isClassifiedError } from "@/lib/server/grpc/interceptors/error-classification";
@@ -456,14 +463,12 @@ export async function listSessions({ serviceConfig, ids }: ListSessionsCommand) 
 }
 
 export type AddHumanUserData = WithServiceConfig<{
-  firstName: string;
-  lastName: string;
   email: string;
   password?: string;
   organization: string;
 }>;
 
-export async function addHumanUser({ serviceConfig, email, firstName, lastName, password, organization }: AddHumanUserData) {
+export async function addHumanUser({ serviceConfig, email, password, organization }: AddHumanUserData) {
   const userService: Client<typeof UserService> = await createServiceForHost(UserService, serviceConfig);
 
   let addHumanUserRequest: AddHumanUserRequest = create(AddHumanUserRequestSchema, {
@@ -475,7 +480,7 @@ export async function addHumanUser({ serviceConfig, email, firstName, lastName, 
       },
     },
     username: email,
-    profile: { givenName: firstName, familyName: lastName, preferredLanguage: await getLocale() },
+    profile: placeholderProfile({ preferredLanguage: await getLocale() }),
     passwordType: password ? { case: "password", value: { password } } : undefined,
   });
 
@@ -490,13 +495,13 @@ export async function addHumanUser({ serviceConfig, email, firstName, lastName, 
     };
   }
 
-  return userService.addHumanUser(addHumanUserRequest);
+  return userService.addHumanUser(addHumanUserWithPlaceholder(addHumanUserRequest));
 }
 
 export async function addHuman({ serviceConfig, request }: WithServiceConfig<{ request: AddHumanUserRequest }>) {
   const userService: Client<typeof UserService> = await createServiceForHost(UserService, serviceConfig);
 
-  return userService.addHumanUser(request);
+  return userService.addHumanUser(addHumanUserWithPlaceholder(request));
 }
 
 export async function updateHuman({
@@ -507,7 +512,7 @@ export async function updateHuman({
 }>) {
   const userService: Client<typeof UserService> = await createServiceForHost(UserService, serviceConfig);
 
-  return userService.updateHumanUser(request);
+  return userService.updateHumanUser(updateHumanWithoutProfile(request));
 }
 
 // createUser calls the non-deprecated CreateUser endpoint, which supports user metadata
@@ -515,7 +520,7 @@ export async function updateHuman({
 export async function createUser({ serviceConfig, request }: WithServiceConfig<{ request: CreateUserRequest }>) {
   const userService: Client<typeof UserService> = await createServiceForHost(UserService, serviceConfig);
 
-  return userService.createUser(request);
+  return userService.createUser(createUserWithPlaceholder(request));
 }
 
 // updateUser calls the non-deprecated UpdateUser endpoint, which supports updating user
@@ -523,7 +528,7 @@ export async function createUser({ serviceConfig, request }: WithServiceConfig<{
 export async function updateUser({ serviceConfig, request }: WithServiceConfig<{ request: UpdateUserRequest }>) {
   const userService: Client<typeof UserService> = await createServiceForHost(UserService, serviceConfig);
 
-  return userService.updateUser(request);
+  return userService.updateUser(updateUserWithoutNames(request));
 }
 
 export async function verifyTOTPRegistration({

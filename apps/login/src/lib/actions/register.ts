@@ -55,8 +55,6 @@ async function createSessionWithRetry(command: { checks: Checks; requestId: stri
 
 type RegisterUserCommand = {
   email: string;
-  firstName: string;
-  lastName: string;
   password?: string;
   organization: string;
   requestId?: string;
@@ -91,8 +89,6 @@ export async function registerUser(
   const addResponse = await addHumanUser({
     serviceConfig,
     email: command.email,
-    firstName: command.firstName,
-    lastName: command.lastName,
     password: command.password ? command.password : undefined,
     organization: command.organization,
   }).catch((error) => {
@@ -188,8 +184,6 @@ export async function registerUser(
 
 type RegisterUserAndLinkToIDPommand = {
   email: string;
-  firstName: string;
-  lastName: string;
   organization: string;
   requestId?: string;
   idpIntent: {
@@ -251,8 +245,6 @@ export async function registerUserAndLinkToIDP(
   const addUserResponse = await addHumanUser({
     serviceConfig,
     email: command.email,
-    firstName: command.firstName,
-    lastName: command.lastName,
     organization: command.organization,
   });
 

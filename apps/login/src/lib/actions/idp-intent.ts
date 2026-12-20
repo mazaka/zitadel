@@ -1,5 +1,6 @@
 "use server";
 
+import { placeholderProfile } from "@/lib/asncy/profile";
 import { getSessionCookieById } from "@/lib/server/cookies";
 import { getEnrollmentAuthorizationError } from "@/lib/server/enrollment-guard";
 import { getBindingIdCookie } from "@/lib/server/fingerprint";
@@ -66,7 +67,7 @@ function resolveCreateUser(intent: IDPIntentResult): ResolvedCreateUser | undefi
     const human = request.userType?.case === "human" ? request.userType.value : undefined;
     return {
       username: request.username,
-      profile: human?.profile,
+      profile: placeholderProfile(human?.profile),
       email: human?.email,
     };
   }
@@ -75,7 +76,7 @@ function resolveCreateUser(intent: IDPIntentResult): ResolvedCreateUser | undefi
   if (intent.addHumanUser) {
     return {
       username: intent.addHumanUser.username,
-      profile: intent.addHumanUser.profile,
+      profile: placeholderProfile(intent.addHumanUser.profile),
       email: intent.addHumanUser.email,
     };
   }
@@ -628,8 +629,6 @@ async function handleAutoCreation(ctx: IDPHandlerContext): Promise<IDPHandlerRes
           idpUserId: idpInformation!.userId,
           idpUserName: idpInformation!.userName || "",
           // User data for pre-filling form
-          givenName: createUserData.profile?.givenName || "",
-          familyName: createUserData.profile?.familyName || "",
           email: createUserData.email?.email || "",
         },
         true,
@@ -728,8 +727,6 @@ async function handleManualCreation(ctx: IDPHandlerContext): Promise<IDPHandlerR
         idpUserId: idpInformation!.userId,
         idpUserName: idpInformation!.userName || "",
         // User data for pre-filling form
-        givenName: createUserData.profile?.givenName || "",
-        familyName: createUserData.profile?.familyName || "",
         email: createUserData.email?.email || "",
       },
       true,

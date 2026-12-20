@@ -15,7 +15,7 @@ import { headers } from "next/headers";
 export default async function Page(props: { searchParams: Promise<Record<string | number | symbol, string | undefined>> }) {
   const searchParams = await props.searchParams;
 
-  let { firstname, lastname, email, organization, requestId } = searchParams;
+  let { email, organization, requestId } = searchParams;
 
   const _headers = await headers();
   const { serviceConfig } = getServiceConfig(_headers);
@@ -27,7 +27,7 @@ export default async function Page(props: { searchParams: Promise<Record<string 
     }
   }
 
-  const missingData = !firstname || !lastname || !email || !organization;
+  const missingData = !email || !organization;
 
   const legal = await getLegalAndSupportSettings({ serviceConfig, organization });
   const passwordComplexitySettings = await getPasswordComplexitySettings({ serviceConfig, organization });
@@ -63,9 +63,7 @@ export default async function Page(props: { searchParams: Promise<Record<string 
         {legal && passwordComplexitySettings && (
           <SetRegisterPasswordForm
             passwordComplexitySettings={passwordComplexitySettings}
-            email={email}
-            firstname={firstname}
-            lastname={lastname}
+            email={email as string} // email is guaranteed to be a string here otherwise we would have returned earlier
             organization={organization as string} // organization is guaranteed to be a string here otherwise we would have returned earlier
             requestId={requestId}
           ></SetRegisterPasswordForm>

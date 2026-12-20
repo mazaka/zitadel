@@ -25,7 +25,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function Page(props: { searchParams: Promise<Record<string | number | symbol, string | undefined>> }) {
   const searchParams = await props.searchParams;
 
-  let { firstname, lastname, email, organization, requestId } = searchParams;
+  let { email, organization, requestId } = searchParams;
 
   const _headers = await headers();
   const { serviceConfig } = getServiceConfig(_headers);
@@ -105,8 +105,6 @@ export default async function Page(props: { searchParams: Promise<Record<string 
             idpCount={!loginSettings?.allowExternalIdp ? 0 : identityProviders.length}
             legal={legal}
             organization={organization}
-            firstname={firstname}
-            lastname={lastname}
             email={email}
             requestId={requestId}
             loginSettings={loginSettings}

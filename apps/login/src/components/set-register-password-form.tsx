@@ -27,26 +27,15 @@ type Inputs =
 type Props = {
   passwordComplexitySettings: PasswordComplexitySettings;
   email: string;
-  firstname: string;
-  lastname: string;
   organization: string;
   requestId?: string;
 };
 
-export function SetRegisterPasswordForm({
-  passwordComplexitySettings,
-  email,
-  firstname,
-  lastname,
-  organization,
-  requestId,
-}: Props) {
+export function SetRegisterPasswordForm({ passwordComplexitySettings, email, organization, requestId }: Props) {
   const { register, handleSubmit, watch, formState } = useForm<Inputs>({
     mode: "onChange",
     defaultValues: {
       email: email ?? "",
-      firstname: firstname ?? "",
-      lastname: lastname ?? "",
     },
   });
 
@@ -64,8 +53,6 @@ export function SetRegisterPasswordForm({
       const response = await runAction(() =>
         registerUser({
           email: email,
-          firstName: firstname,
-          lastName: lastname,
           organization: organization,
           requestId: requestId,
           password: values.password,
