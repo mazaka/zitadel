@@ -45,10 +45,16 @@ forbidden="$(git -C "$ROOT" diff --name-only "$COMMIT" HEAD | grep -E "$FORBIDDE
 [ -z "$forbidden" ] || fail "Abhängigkeitsdateien geändert (nicht erlaubt): $(echo "$forbidden" | tr '\n' ' ')"
 
 if [ "$gitleaks" = 1 ]; then
+  # Gleiche Pfade im Container, damit auch ein git worktree (.git-Datei mit absolutem Pfad) lesbar ist.
+  common="$(cd "$ROOT" && cd "$(git rev-parse --git-common-dir)" && pwd)"
+  expected="$(git -C "$ROOT" rev-list --count "$COMMIT..HEAD")"
   # Nur die Fork-Commits: Upstream-Testschlüssel sind nicht Gegenstand dieser Prüfung.
-  docker run --rm --network none -v "$ROOT:/repo:ro" "$GITLEAKS_IMAGE" \
-    git /repo --log-opts="$COMMIT..HEAD" --redact --no-banner --no-color \
-    || fail "gitleaks meldet einen Fund in den Fork-Commits."
+  out="$(docker run --rm --network none -v "$ROOT:$ROOT:ro" -v "$common:$common:ro" "$GITLEAKS_IMAGE" \
+    git "$ROOT" --log-opts="$COMMIT..HEAD" --redact --no-banner --no-color 2>&1)" \
+    || { echo "$out" >&2; fail "gitleaks meldet einen Fund in den Fork-Commits."; }
+  # gitleaks endet auch dann mit 0, wenn es das Repo nicht lesen konnte.
+  scanned="$(echo "$out" | sed -n 's/.* \([0-9][0-9]*\) commits scanned.*/\1/p' | tail -1)"
+  [ "$scanned" = "$expected" ] || { echo "$out" >&2; fail "gitleaks hat ${scanned:-0} statt $expected Fork-Commits geprüft."; }
 fi
 
 echo "guard: ✔ $(git -C "$ROOT" rev-list --count "$COMMIT..HEAD") Fork-Commit(s) auf $VERSION, keine geänderten Abhängigkeiten."
