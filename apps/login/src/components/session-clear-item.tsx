@@ -65,13 +65,12 @@ export function SessionClearItem({ session, reload }: { session: Session; reload
           <Avatar
             size="small"
             loginName={session.factors?.user?.loginName as string}
-            name={session.factors?.user?.displayName ?? ""}
+            name={session.factors?.user?.loginName ?? ""}
           />
         </div>
 
         <div className="flex flex-col items-start overflow-hidden">
-          <span className="">{session.factors?.user?.displayName}</span>
-          <span className="text-xs text-ellipsis opacity-80">{session.factors?.user?.loginName}</span>
+          <span className="">{session.factors?.user?.loginName}</span>
           {valid ? (
             <span className="text-xs text-ellipsis opacity-80">
               {verifiedAt && (
