@@ -64,6 +64,14 @@ export const LANGS: Lang[] = [
     name: "العربية",
     code: "ar",
   },
+  {
+    name: "한국어",
+    code: "ko",
+  },
+  {
+    name: "Tiếng Việt",
+    code: "vi",
+  },
 ];
 
 export const LANGUAGE_COOKIE_NAME = "NEXT_LOCALE";
@@ -79,8 +87,13 @@ export function getLanguage(code: string): Lang {
     return lang;
   }
 
-  return {
-    code,
-    name: new Intl.DisplayNames([code], { type: "language" }).of(code) || code,
-  };
+  try {
+    return {
+      code,
+      name: new Intl.DisplayNames([code], { type: "language" }).of(code) || code,
+    };
+  } catch {
+    // Intl.DisplayNames wirft RangeError bei ungültigen Sprach-Tags; der Code selbst ist als Name brauchbar.
+    return { code, name: code };
+  }
 }

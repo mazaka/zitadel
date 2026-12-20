@@ -12,7 +12,8 @@ Dieser Fork dient ausschließlich dem Projekt asncy. Es gibt keine Upstream-Beit
 | `asncy: names` | Registrierung ohne Vor-/Nachname. Alle User-Schreibaufrufe des Logins setzen den festen Platzhalter `-` (Vor-, Nach- und Anzeigename, Spitzname leer) und verwerfen Namen aus Formular, URL und externen IdPs |
 | `asncy: person display` | Der Login zeigt nie einen Namen, sondern den Login-Namen; Avatar = erster Buchstabe des Login-Namens |
 | `asncy: footer` | Footer auf jeder Login-Seite: Impressum (`customLink`), Datenschutz, Nutzungsbedingungen aus den Legal-Settings der Organisation (`{{.Lang}}` ersetzt) und Link „Quellcode“; Texte über die Schlüssel `asncy.footer.*` |
-| `asncy: login languages` | `ko` und `vi` freigeschaltet; Sprachliste je Organisation aus dem Org-Metadatum `asncy.languages` (`{"languages":[…],"default":"…"}`), sonst aus `ASNCY_LANGUAGES`; alle `Accept-Language`-Einträge nach Präferenz; fehlende Texte je Schlüssel englisch |
+| `asncy: login languages` | `ko` und `vi` freigeschaltet; Sprachliste je Organisation aus dem Org-Metadatum `asncy.languages` (`{"languages":[…],"default":"…"}`), sonst aus `ASNCY_LANGUAGES` (Codes, die der Login nicht kennt, werden verworfen); alle `Accept-Language`-Einträge nach Präferenz; fehlende Texte je Schlüssel englisch |
+| `asncy: idp` | Rückweg-URLs zum externen IdP (`successUrl`/`failureUrl`) und alle absoluten Login-URLs nutzen das Schema aus `X-Forwarded-Proto` statt `http` für jeden Host mit „localhost“ |
 | `asncy: core languages` | Kern kennt `vi` (drei Sprachdateien mit englischem Basistext); keine Go-Änderung |
 
 ## Lizenzen

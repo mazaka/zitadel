@@ -3,6 +3,7 @@ import "server-only";
 import { createConnectTransport } from "@connectrpc/connect-node";
 import { Client, create, Duration } from "@zitadel/client";
 import { makeReqCtx } from "@zitadel/client/v2";
+import { TextFilterMethod } from "@zitadel/proto/zitadel/filter/v2/filter_pb";
 import { IdentityProviderService } from "@zitadel/proto/zitadel/idp/v2/idp_service_pb";
 import { OrganizationSchema, TextQueryMethod } from "@zitadel/proto/zitadel/object/v2/object_pb";
 import { CreateCallbackRequest, OIDCService } from "@zitadel/proto/zitadel/oidc/v2/oidc_service_pb";
@@ -291,6 +292,37 @@ export async function getAllowedLanguages({ serviceConfig }: WithServiceConfig) 
     instanceCacheKey(serviceConfig, `getGeneralSettings-instance`),
     fetcher,
     getTTLForKey("getGeneralSettings", longCacheTTL),
+  );
+}
+
+/**
+ * Wert eines Org-Metadatums als Text, `value` fehlt wenn nicht gesetzt; gecacht wie die Settings.
+ * Der Wert steckt in einem Objekt, weil der Cache `undefined` nicht speichert und sonst jede Anfrage
+ * eines Mandanten ohne dieses Metadatum erneut die API fragen würde.
+ */
+export async function getOrganizationMetadataValue({
+  serviceConfig,
+  organization,
+  key,
+}: WithServiceConfig<{ organization: string; key: string }>): Promise<{ value?: string }> {
+  const fetcher = async () => {
+    const orgService: Client<typeof OrganizationService> = await createServiceForHost(OrganizationService, serviceConfig);
+
+    const resp = await orgService.listOrganizationMetadata(
+      {
+        organizationId: organization,
+        filters: [{ filter: { case: "keyFilter", value: { key, method: TextFilterMethod.EQUALS } } }],
+      },
+      {},
+    );
+    const entry = resp.metadata.find((metadata) => metadata.key === key);
+    return entry ? { value: new TextDecoder().decode(entry.value) } : {};
+  };
+
+  return freshCache(
+    instanceCacheKey(serviceConfig, `getOrganizationMetadata-${organization}-${key}`),
+    fetcher,
+    getTTLForKey("getOrganizationMetadata", longCacheTTL),
   );
 }
 
