@@ -1,3 +1,4 @@
+import asncyMessages from "@/lib/asncy/messages.en.json";
 import { LANGS, LANGUAGE_COOKIE_NAME, LANGUAGE_HEADER_NAME } from "@/lib/i18n";
 import { mergeMessages } from "@/lib/server/merge-messages";
 import { getServiceConfig } from "@/lib/server/service-url";
@@ -85,6 +86,6 @@ export default getRequestConfig(async () => {
 
   return {
     locale,
-    messages: mergeMessages(fallbackMessages, localeMessages, customMessages) as Record<string, string>,
+    messages: mergeMessages(fallbackMessages, asncyMessages, localeMessages, customMessages) as Record<string, string>,
   };
 });

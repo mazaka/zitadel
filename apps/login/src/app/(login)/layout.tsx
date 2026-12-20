@@ -1,5 +1,6 @@
 import "@/styles/globals.scss";
 
+import { AsncyFooter } from "@/components/asncy/asncy-footer";
 import { BackgroundWrapper } from "@/components/background-wrapper";
 import { LanguageProvider } from "@/components/language-provider";
 import { LanguageSwitcher } from "@/components/language-switcher";
@@ -74,6 +75,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                       <LanguageSwitcher languages={languages} />
                       <ThemeSwitch />
                     </div>
+                    <AsncyFooter />
                   </div>
                 </BackgroundWrapper>
               </LanguageProvider>
