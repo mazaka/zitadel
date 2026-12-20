@@ -1,3 +1,36 @@
+# ZITADEL – asncy-Fork
+
+> **English:** This is a private-purpose fork of [ZITADEL](https://github.com/zitadel/zitadel) used only by the asncy project. It is published to comply with the AGPL-3.0. No contributions are offered upstream and none are accepted here. The original upstream README follows below the line.
+
+## Zweck
+Dieser Fork dient ausschließlich dem Projekt asncy. Es gibt keine Upstream-Beiträge. Jeder Branch `asncy/<version>` liegt auf dem gleichnamigen Upstream-Release-Tag und trägt nur die unten gelisteten Commits. Kern- und Login-Image entstehen aus demselben Commit und tragen denselben Tag `<version>-asncy.<n>` (öffentlich in GHCR). Zu jedem Image-Tag gibt es den gleichnamigen Git-Tag; auf ihn zeigt der Link „Quellcode“ im Login-Footer.
+
+## Änderungen (je ein Commit)
+| Commit | Inhalt |
+|---|---|
+| `asncy: build` | Dieses README, `asncy/UPSTREAM` (Basis-Version und -Commit), `asncy/guard.sh` (Prüfungen vor dem Build), Workflow `.github/workflows/asncy-build.yml`; Upstream-Workflows und Dependabot entfernt; Lizenzdateien in beiden Images; Build-Argument `ASNCY_SOURCE_URL` im Login-Image |
+| `asncy: names` | Registrierung ohne Vor-/Nachname. Alle User-Schreibaufrufe des Logins setzen den festen Platzhalter `-` (Vor-, Nach- und Anzeigename, Spitzname leer) und verwerfen Namen aus Formular, URL und externen IdPs |
+| `asncy: person display` | Der Login zeigt nie einen Namen, sondern den Login-Namen; Avatar = erster Buchstabe des Login-Namens |
+| `asncy: footer` | Footer auf jeder Login-Seite: Impressum (`customLink`), Datenschutz, Nutzungsbedingungen aus den Legal-Settings der Organisation (`{{.Lang}}` ersetzt) und Link „Quellcode“; Texte über die Schlüssel `asncy.footer.*` |
+| `asncy: login languages` | `ko` und `vi` freigeschaltet; Sprachliste je Organisation aus dem Org-Metadatum `asncy.languages` (`{"languages":[…],"default":"…"}`), sonst aus `ASNCY_LANGUAGES`; alle `Accept-Language`-Einträge nach Präferenz; fehlende Texte je Schlüssel englisch |
+| `asncy: core languages` | Kern kennt `vi` (drei Sprachdateien mit englischem Basistext); keine Go-Änderung |
+
+## Lizenzen
+Unverändert wie Upstream: Der Kern steht unter AGPL-3.0 (`LICENSE`, `LICENSING.md`), `apps/login` unter MIT (`apps/login/LICENSE`). Beide Images enthalten die jeweilige Lizenzdatei.
+
+## Update auf ein neues Zitadel-Release
+1. `git fetch upstream --tags` und `git switch -c asncy/<neu> <neues Tag>`.
+2. Die Commits des bisherigen Branches übertragen: `git cherry-pick <Tag-des-alten-Release>..asncy/<alt>`. Konflikte je Commit lösen. Neue Upstream-Workflows löschen. Bringt Upstream selbst `vi` mit, den Commit `asncy: core languages` verwerfen.
+3. `asncy/UPSTREAM` auf Version und Commit des neuen Tags setzen und `asncy/guard.sh` ausführen.
+4. Diff-Review aller asncy-Commits gegen das neue Tag (Passwortpfad: keine neue Verarbeitung, keine Logs von Formularwerten).
+5. In asncy-auth lokal bauen und testen (`make fork-build REF=asncy/<neu>`).
+6. Branch pushen und den Workflow „asncy build“ auf dem neuen Branch mit Revision `1` starten.
+7. asncy-auth zuerst auf Staging, danach auf Produktion umstellen. Erst dann den Standard-Branch dieses Repos auf den neuen Branch setzen. Alte Branches und Tags bleiben bestehen.
+
+Sicherheitsreleases werden zeitnah nachgezogen. Ein Rückfall auf die Upstream-Images ist keine Option.
+
+---
+
 <p align="center">
     <img src="./apps/docs/public/img/logos/zitadel-logo-dark@2x.png#gh-light-mode-only" alt="ZITADEL Logo" max-height="200px" width="auto" />
     <img src="./apps/docs/public/img/logos/zitadel-logo-light@2x.png#gh-dark-mode-only" alt="ZITADEL Logo" max-height="200px" width="auto" />

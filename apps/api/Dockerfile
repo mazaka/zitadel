@@ -9,6 +9,8 @@ ARG BINARY=zitadel
 RUN apt-get update && apt-get install ca-certificates -y
 
 COPY apps/api/entrypoint.sh /app/entrypoint.sh
+# AGPL-3.0: Lizenztexte reisen mit dem Image.
+COPY LICENSE LICENSING.md /app/
 COPY ./.artifacts/bin/${TARGETPLATFORM}/${BINARY} /app/zitadel
 
 RUN useradd -s "" --home / zitadel && \
@@ -29,6 +31,7 @@ FROM scratch AS final
 COPY --from=builder /etc/passwd /etc/passwd
 COPY --from=builder /etc/ssl/certs /etc/ssl/certs
 COPY --from=builder /app/zitadel /app/zitadel
+COPY --from=builder /app/LICENSE /app/LICENSING.md /app/
 
 HEALTHCHECK NONE
 EXPOSE 8080

@@ -1,0 +1,184 @@
+# Baut Kern- und Login-Image aus demselben Commit und legt sie öffentlich in GHCR ab.
+# Nur manuell; kein Deploy. Einziges Credential ist das automatische GITHUB_TOKEN.
+name: asncy build
+
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: "Fork-Revision n im Image-Tag <zitadel-version>-asncy.<n>"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: asncy-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      contents: write # Git-Tag = Image-Tag, Ziel des Quellcode-Links
+      packages: write
+    env:
+      NX_NO_CLOUD: "true"
+      NX_DAEMON: "false"
+      REVISION: ${{ inputs.revision }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Guard (Basis-Commit, Abhängigkeiten, gitleaks)
+        run: bash asncy/guard.sh --require-branch
+
+      - name: Image-Tag bestimmen
+        id: meta
+        run: |
+          [[ "$REVISION" =~ ^[1-9][0-9]*$ ]] || { echo "::error::revision muss eine ganze Zahl ≥ 1 sein, nicht '$REVISION'."; exit 1; }
+          VERSION="$(sed -n 's/^VERSION=//p' asncy/UPSTREAM)"
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          TAG="$VERSION-asncy.$REVISION"
+          {
+            echo "tag=$TAG"
+            echo "core=ghcr.io/$OWNER/zitadel"
+            echo "login=ghcr.io/$OWNER/zitadel-login"
+            echo "source_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$TAG"
+            echo "repo_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Login GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag darf noch nicht existieren
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          CORE: ${{ steps.meta.outputs.core }}
+          LOGIN: ${{ steps.meta.outputs.login }}
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            echo "::error::Git-Tag $TAG existiert bereits. Neue Revision wählen."; exit 1
+          fi
+          for image in "$CORE:$TAG" "$LOGIN:$TAG"; do
+            if docker buildx imagetools inspect "$image" >/dev/null 2>&1; then
+              echo "::error::$image existiert bereits und wird nicht überschrieben. Neue Revision wählen."; exit 1
+            fi
+          done
+
+      - name: Setup Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          run_install: false
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      - name: Abhängigkeiten (Lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Login-Unit-Tests
+        run: pnpm nx run --nxBail @zitadel/login:test-unit
+
+      - name: Kern-Binaries (linux/amd64, linux/arm64)
+        env:
+          ZITADEL_VERSION: ${{ steps.meta.outputs.tag }}
+        run: pnpm nx run-many --nxBail -p @zitadel/api -t pack-linux-amd64,pack-linux-arm64
+
+      - name: Login-Standalone
+        run: pnpm nx run --nxBail @zitadel/login:build
+
+      - name: QEMU
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+
+      - name: Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Kern-Image
+        id: core
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          target: final
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.core }}:${{ steps.meta.outputs.tag }}
+          labels: |
+            org.opencontainers.image.title=zitadel (asncy)
+            org.opencontainers.image.source=${{ steps.meta.outputs.repo_url }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.meta.outputs.tag }}
+            org.opencontainers.image.licenses=AGPL-3.0-only
+
+      - name: Login-Image
+        id: login
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: apps/login
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: |
+            ASNCY_SOURCE_URL=${{ steps.meta.outputs.source_url }}
+          tags: ${{ steps.meta.outputs.login }}:${{ steps.meta.outputs.tag }}
+          labels: |
+            org.opencontainers.image.title=zitadel-login (asncy)
+            org.opencontainers.image.source=${{ steps.meta.outputs.repo_url }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.meta.outputs.tag }}
+            org.opencontainers.image.licenses=MIT
+
+      - name: Git-Tag setzen
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+
+      - name: Öffentlich abrufbar? / Zusammenfassung
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          CORE: ${{ steps.meta.outputs.core }}
+          LOGIN: ${{ steps.meta.outputs.login }}
+          CORE_DIGEST: ${{ steps.core.outputs.digest }}
+          LOGIN_DIGEST: ${{ steps.login.outputs.digest }}
+        run: |
+          public=1
+          for image in "$CORE" "$LOGIN"; do
+            name="${image#ghcr.io/}"
+            token="$(curl -fsS "https://ghcr.io/token?scope=repository:$name:pull" | jq -r '.token // empty' || true)"
+            code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
+              -H 'Accept: application/vnd.oci.image.index.v1+json' "https://ghcr.io/v2/$name/manifests/$TAG")"
+            if [ "$code" != 200 ]; then
+              public=0
+              echo "::warning::$image:$TAG ist ohne Anmeldung nicht abrufbar (HTTP $code). Paket in den GitHub-Paket-Einstellungen auf Public stellen."
+            fi
+          done
+          {
+            echo "## asncy build $TAG"
+            echo
+            echo "Für \`compose/compose.yaml\` in asncy-auth:"
+            echo
+            echo '```yaml'
+            echo "zitadel:"
+            echo "  image: $CORE:$TAG@$CORE_DIGEST"
+            echo "zitadel-login:"
+            echo "  image: $LOGIN:$TAG@$LOGIN_DIGEST"
+            echo '```'
+            [ "$public" = 1 ] || echo "> ⚠️ Mindestens ein Paket ist nicht öffentlich – siehe Warnungen."
+          } >> "$GITHUB_STEP_SUMMARY"
