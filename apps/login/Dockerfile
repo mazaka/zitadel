@@ -6,6 +6,12 @@ RUN addgroup --system --gid 1001 nodejs && \
 RUN mkdir -p /.env-file && touch /.env-file/.env && chown -R nextjs:nodejs /.env-file
 
 COPY --chown=nextjs:nodejs .next/standalone ./
+COPY --chown=nextjs:nodejs LICENSE ./LICENSE
+
+# Ziel des Footer-Links "Quellcode": muss auf den Stand dieses Images zeigen, daher beim Build fest.
+ARG ASNCY_SOURCE_URL
+RUN case "$ASNCY_SOURCE_URL" in https://*) ;; *) echo "ASNCY_SOURCE_URL (https://…) fehlt" >&2; exit 1 ;; esac
+ENV ASNCY_SOURCE_URL=$ASNCY_SOURCE_URL
 
 USER nextjs
 ENV HOSTNAME="::" \
