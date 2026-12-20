@@ -25,6 +25,11 @@ describe("Avatar Component", () => {
     process.env = originalEnv;
   });
 
+  it("shows the first letter of the login name, never initials of the name placeholder", () => {
+    const { container } = render(<Avatar name="-" loginName="max.muster@example.com" />);
+    expect(container.textContent).toBe("m");
+  });
+
   describe("getInitials", () => {
     it("should get initials from full name", () => {
       const initials = getInitials("John Doe", "john.doe@example.com");

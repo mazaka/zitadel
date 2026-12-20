@@ -66,7 +66,11 @@ export default async function Page(props: { searchParams: Promise<any> }) {
     <DynamicTheme branding={branding}>
       <div className="flex flex-col space-y-4">
         <h1>
-          <Translated i18nKey="title" namespace="signedin" data={{ user: sessionFactors?.factors?.user?.displayName }} />
+          <Translated
+            i18nKey="title"
+            namespace="signedin"
+            data={{ user: loginName ?? sessionFactors?.factors?.user?.loginName }}
+          />
         </h1>
         <p className="ztdl-p mb-6 block">
           <Translated i18nKey="description" namespace="signedin" />

@@ -35,9 +35,10 @@ function getAvatarRoundness(): string {
   return getComponentRoundness("avatar");
 }
 
-export function Avatar({ size = "base", name, loginName, imageUrl, shadow }: AvatarProps) {
+export function Avatar({ size = "base", loginName, imageUrl, shadow }: AvatarProps) {
   const { resolvedTheme } = useTheme();
-  const credentials = getInitials(name ?? loginName, loginName);
+  // Konten tragen den Namens-Platzhalter "-"; die Initiale kommt deshalb nur aus dem Login-Namen.
+  const credentials = loginName.charAt(0);
   const avatarRoundness = getAvatarRoundness();
 
   const color: ColorShade = getColorHash(loginName);
