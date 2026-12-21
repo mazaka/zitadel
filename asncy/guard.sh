@@ -47,7 +47,8 @@ forbidden="$(git -C "$ROOT" diff --name-only "$COMMIT" HEAD | grep -E "$FORBIDDE
 if [ "$gitleaks" = 1 ]; then
   # Gleiche Pfade im Container, damit auch ein git worktree (.git-Datei mit absolutem Pfad) lesbar ist.
   common="$(cd "$ROOT" && cd "$(git rev-parse --git-common-dir)" && pwd)"
-  expected="$(git -C "$ROOT" rev-list --count "$COMMIT..HEAD")"
+  # Mit Pfadangabe zählt rev-list nur Commits mit Änderungen; leere Commits prüft gitleaks nicht.
+  expected="$(git -C "$ROOT" rev-list --count "$COMMIT..HEAD" -- .)"
   # Nur die Fork-Commits: Upstream-Testschlüssel sind nicht Gegenstand dieser Prüfung.
   out="$(docker run --rm --network none -v "$ROOT:$ROOT:ro" -v "$common:$common:ro" "$GITLEAKS_IMAGE" \
     git "$ROOT" --log-opts="$COMMIT..HEAD" --redact --no-banner --no-color 2>&1)" \
