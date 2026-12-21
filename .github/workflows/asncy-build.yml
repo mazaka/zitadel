@@ -1,6 +1,7 @@
 # Baut Kern- und Login-Image aus demselben Commit und legt sie öffentlich in GHCR ab.
 # Nur manuell; kein Deploy. Einziges Credential ist das automatische GITHUB_TOKEN.
 name: asncy build
+run-name: asncy build – Revision ${{ inputs.revision }}
 
 on:
   workflow_dispatch:
