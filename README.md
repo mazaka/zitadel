@@ -5,7 +5,7 @@
 ## Zweck
 Dieser Fork dient ausschließlich dem Projekt asncy. Es gibt keine Upstream-Beiträge. Jeder Branch `asncy/<version>` liegt auf dem gleichnamigen Upstream-Release-Tag und trägt nur die unten gelisteten Commits. Kern- und Login-Image entstehen aus demselben Commit und tragen denselben Tag `<version>-asncy.<n>` (öffentlich in GHCR). Zu jedem Image-Tag gibt es den gleichnamigen Git-Tag; auf ihn zeigt der Link „Quellcode“ im Login-Footer.
 
-## Änderungen (je ein Commit)
+## Änderungen (je Thema ein Commit-Präfix)
 | Commit | Inhalt |
 |---|---|
 | `asncy: build` | Dieses README, `asncy/UPSTREAM` (Basis-Version und -Commit), `asncy/guard.sh` (Prüfungen vor dem Build), Workflow `.github/workflows/asncy-build.yml`; Upstream-Workflows und Dependabot entfernt; Lizenzdateien in beiden Images; Build-Argument `ASNCY_SOURCE_URL` im Login-Image |
@@ -20,7 +20,7 @@ Unverändert wie Upstream: Der Kern steht unter AGPL-3.0 (`LICENSE`, `LICENSING.
 
 ## Update auf ein neues Zitadel-Release
 1. `git fetch upstream --tags` und `git switch -c asncy/<neu> <neues Tag>`.
-2. Die Commits des bisherigen Branches übertragen: `git cherry-pick <Tag-des-alten-Release>..asncy/<alt>`. Konflikte je Commit lösen. Neue Upstream-Workflows löschen. Bringt Upstream selbst `vi` mit, den Commit `asncy: core languages` verwerfen.
+2. Die Commits des bisherigen Branches übertragen: `git cherry-pick <Tag-des-alten-Release>..asncy/<alt>`. Konflikte je Commit lösen. Nachträge zu einem Thema (gleiches Präfix) dabei per `git rebase -i` in dessen Commit einfalten, damit je Thema ein Commit bleibt. Neue Upstream-Workflows löschen. Bringt Upstream selbst `vi` mit, den Commit `asncy: core languages` verwerfen.
 3. `asncy/UPSTREAM` auf Version und Commit des neuen Tags setzen und `asncy/guard.sh` ausführen.
 4. Diff-Review aller asncy-Commits gegen das neue Tag (Passwortpfad: keine neue Verarbeitung, keine Logs von Formularwerten).
 5. In asncy-auth lokal bauen und testen (`make fork-build REF=asncy/<neu>`).
