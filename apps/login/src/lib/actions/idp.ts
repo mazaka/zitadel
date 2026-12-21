@@ -2,7 +2,7 @@
 
 import { getSessionCookieById } from "@/lib/server/cookies";
 import { addIdpFlowProof } from "@/lib/server/fingerprint";
-import { getPublicHost } from "@/lib/server/host";
+import { getPublicHostWithProtocol } from "@/lib/server/host";
 import { getServiceConfig } from "@/lib/server/service-url";
 import { ServiceConfig, startIdentityProviderFlow, startLDAPIdentityProviderFlow } from "@/lib/server/zitadel";
 import { headers } from "next/headers";
@@ -14,7 +14,7 @@ export type RedirectToIdpState =
 export async function redirectToIdp(prevState: RedirectToIdpState, formData: FormData): Promise<RedirectToIdpState> {
   const _headers = await headers();
   const { serviceConfig } = getServiceConfig(_headers);
-  const host = getPublicHost(_headers);
+  const origin = getPublicHostWithProtocol(_headers);
 
   const params = new URLSearchParams();
 
@@ -48,7 +48,7 @@ export async function redirectToIdp(prevState: RedirectToIdpState, formData: For
 
   const response = await startIDPFlow({
     serviceConfig,
-    host,
+    origin,
     idpId,
     successUrl: `/idp/${provider}/process?` + params.toString(),
     failureUrl: `/idp/${provider}/failure?` + params.toString(),
@@ -76,7 +76,7 @@ export async function redirectToIdp(prevState: RedirectToIdpState, formData: For
 
 export type StartIDPFlowCommand = {
   serviceConfig: ServiceConfig;
-  host: string;
+  origin: string;
   idpId: string;
   successUrl: string;
   failureUrl: string;
@@ -85,13 +85,14 @@ export type StartIDPFlowCommand = {
 
 async function startIDPFlow(command: StartIDPFlowCommand) {
   const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+  const base = `${command.origin}${basePath}`;
 
   const response = await startIdentityProviderFlow({
     serviceConfig: command.serviceConfig,
     idpId: command.idpId,
     urls: {
-      successUrl: `${command.host.includes("localhost") ? "http://" : "https://"}${command.host}${basePath}${command.successUrl}`,
-      failureUrl: `${command.host.includes("localhost") ? "http://" : "https://"}${command.host}${basePath}${command.failureUrl}`,
+      successUrl: `${base}${command.successUrl}`,
+      failureUrl: `${base}${command.failureUrl}`,
       loginHint: command.loginHint,
     },
   });

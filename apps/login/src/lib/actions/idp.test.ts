@@ -24,6 +24,7 @@ vi.mock("@/lib/server/service-url", () => ({
 vi.mock("@/lib/server/host", () => ({
   getInstanceHost: vi.fn(),
   getPublicHost: vi.fn(),
+  getPublicHostWithProtocol: vi.fn(),
 }));
 
 vi.mock("@/lib/server/zitadel", () => ({
@@ -49,6 +50,7 @@ describe("redirectToIdp", () => {
   let mockGetServiceUrlFromHeaders: any;
   let mockGetInstanceHost: any;
   let mockGetPublicHost: any;
+  let mockGetPublicHostWithProtocol: any;
   let mockStartIdentityProviderFlow: any;
 
   beforeEach(async () => {
@@ -58,7 +60,7 @@ describe("redirectToIdp", () => {
     // Import mocked modules
     const { headers } = await import("next/headers");
     const { getServiceConfig } = await import("@/lib/server/service-url");
-    const { getInstanceHost, getPublicHost } = await import("@/lib/server/host");
+    const { getInstanceHost, getPublicHost, getPublicHostWithProtocol } = await import("@/lib/server/host");
     const { startIdentityProviderFlow } = await import("@/lib/server/zitadel");
     const { getBindingIdCookie } = await import("@/lib/server/fingerprint");
     const { getSessionCookieById } = await import("@/lib/server/cookies");
@@ -68,6 +70,7 @@ describe("redirectToIdp", () => {
     mockGetServiceUrlFromHeaders = vi.mocked(getServiceConfig);
     mockGetInstanceHost = vi.mocked(getInstanceHost);
     mockGetPublicHost = vi.mocked(getPublicHost);
+    mockGetPublicHostWithProtocol = vi.mocked(getPublicHostWithProtocol);
     mockStartIdentityProviderFlow = vi.mocked(startIdentityProviderFlow);
     const mockGetBindingIdCookie = vi.mocked(getBindingIdCookie);
     const mockGetSessionCookieById = vi.mocked(getSessionCookieById);
@@ -82,6 +85,7 @@ describe("redirectToIdp", () => {
     });
     mockGetInstanceHost.mockReturnValue("example.com");
     mockGetPublicHost.mockReturnValue("example.com");
+    mockGetPublicHostWithProtocol.mockReturnValue("https://example.com");
   });
 
   afterEach(() => {

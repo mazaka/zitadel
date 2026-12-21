@@ -47,6 +47,7 @@ vi.mock("@/lib/server/fingerprint", () => ({
 vi.mock("@/lib/server/host", () => ({
   getInstanceHost: vi.fn(),
   getPublicHost: vi.fn(),
+  getPublicHostWithProtocol: vi.fn(() => "https://example.com"),
 }));
 
 vi.mock("@/lib/server/verification-email", () => ({

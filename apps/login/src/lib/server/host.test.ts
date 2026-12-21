@@ -69,6 +69,19 @@ describe("Host utility functions", () => {
       expect(result).toBe("http://localhost");
     });
 
+    test("should use the forwarded proto behind a TLS proxy", () => {
+      const mockHeaders = {
+        get: vi.fn((key: string) => {
+          if (key === "x-forwarded-proto") return "https";
+          if (key === "host") return "auth.localhost";
+          return null;
+        }),
+      } as any;
+
+      const result = getPublicHostWithProtocol(mockHeaders);
+      expect(result).toBe("https://auth.localhost");
+    });
+
     test("should return https for custom domain", () => {
       const mockHeaders = {
         get: vi.fn(() => "auth.company.com"),

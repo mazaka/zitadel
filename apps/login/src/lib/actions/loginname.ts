@@ -11,7 +11,7 @@ import { AuthenticationMethodType } from "@zitadel/proto/zitadel/user/v2/user_se
 import { getTranslations } from "next-intl/server";
 import { headers } from "next/headers";
 
-import { getPublicHost } from "@/lib/server/host";
+import { getPublicHostWithProtocol } from "@/lib/server/host";
 import { getServiceConfig } from "@/lib/server/service-url";
 import { createSessionAndUpdateCookie } from "@/lib/server/session-cookie";
 import { trySendVerification } from "@/lib/server/verification-email";
@@ -177,7 +177,7 @@ export async function sendLoginname(command: SendLoginnameCommand) {
       if (activeIdps.length === 1) {
         const _headers = await headers();
         const { serviceConfig } = getServiceConfig(_headers);
-        const host = getPublicHost(_headers);
+        const origin = getPublicHostWithProtocol(_headers);
 
         const identityProviderType = activeIdps[0].type;
         const provider = idpTypeToSlug(identityProviderType);
@@ -204,12 +204,8 @@ export async function sendLoginname(command: SendLoginnameCommand) {
           serviceConfig,
           idpId: activeIdps[0].id,
           urls: {
-            successUrl:
-              `${host.includes("localhost") ? "http://" : "https://"}${host}${basePath}/idp/${provider}/process?` +
-              new URLSearchParams(params),
-            failureUrl:
-              `${host.includes("localhost") ? "http://" : "https://"}${host}${basePath}/idp/${provider}/failure?` +
-              new URLSearchParams(params),
+            successUrl: `${origin}${basePath}/idp/${provider}/process?` + new URLSearchParams(params),
+            failureUrl: `${origin}${basePath}/idp/${provider}/failure?` + new URLSearchParams(params),
             loginHint: concatLoginname,
           },
         });
@@ -229,7 +225,7 @@ export async function sendLoginname(command: SendLoginnameCommand) {
     if (identityProviders.length === 1) {
       const _headers = await headers();
       const { serviceConfig } = getServiceConfig(_headers);
-      const host = getPublicHost(_headers);
+      const origin = getPublicHostWithProtocol(_headers);
 
       const identityProviderId = identityProviders[0].idpId;
 
@@ -266,12 +262,8 @@ export async function sendLoginname(command: SendLoginnameCommand) {
         serviceConfig,
         idpId: idp.id,
         urls: {
-          successUrl:
-            `${host.includes("localhost") ? "http://" : "https://"}${host}${basePath}/idp/${provider}/process?` +
-            new URLSearchParams(params),
-          failureUrl:
-            `${host.includes("localhost") ? "http://" : "https://"}${host}${basePath}/idp/${provider}/failure?` +
-            new URLSearchParams(params),
+          successUrl: `${origin}${basePath}/idp/${provider}/process?` + new URLSearchParams(params),
+          failureUrl: `${origin}${basePath}/idp/${provider}/failure?` + new URLSearchParams(params),
           // The user is already linked to this IdP, so prefer the username the
           // IdP knows the user by over the ZITADEL login name (same as Login V1).
           loginHint: identityProviders[0].userName || concatLoginname,

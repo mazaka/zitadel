@@ -1,5 +1,6 @@
 import "server-only";
 
+import { publicScheme } from "@/lib/asncy/scheme";
 import { ReadonlyHeaders } from "next/dist/server/web/spec-extension/adapters/headers";
 
 /**
@@ -46,6 +47,5 @@ export function getPublicHost(headers: ReadonlyHeaders): string {
 
 export function getPublicHostWithProtocol(headers: ReadonlyHeaders): string {
   const host = getPublicHost(headers);
-  const protocol = host.includes("localhost") ? "http://" : "https://";
-  return `${protocol}${host}`;
+  return `${publicScheme(headers.get("x-forwarded-proto"), host)}://${host}`;
 }
