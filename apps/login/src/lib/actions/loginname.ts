@@ -196,6 +196,9 @@ export async function sendLoginname(command: SendLoginnameCommand) {
           params.set("organization", organization);
         }
 
+        // a cancel at the provider returns to this page instead of ending on the failure page
+        params.set("postErrorRedirectUrl", "/loginname");
+
         await addIdpFlowProof(params);
 
         const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
@@ -253,6 +256,8 @@ export async function sendLoginname(command: SendLoginnameCommand) {
       if (organization) {
         params.set("organization", organization);
       }
+
+      params.set("postErrorRedirectUrl", "/loginname");
 
       await addIdpFlowProof(params);
 

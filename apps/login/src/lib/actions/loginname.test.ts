@@ -442,6 +442,27 @@ describe("sendLoginname", () => {
         expect(isIdpFlowProofValid(successUrl.searchParams.get("flowFingerprint") ?? undefined, "other-fp")).toBe(false);
       });
 
+      test.each([
+        ["the user's linked IDP", [{ idpId: "idp123" }], []],
+        ["the organization's single active IDP", [], [{ id: "org-idp-123", type: 0, options: { isAutoCreation: true } }]],
+      ])("should send a cancel at %s back to the login name page", async (_name, idpLinks, activeIdps) => {
+        mockGetLoginSettings.mockResolvedValue({ allowLocalAuthentication: false });
+        mockListAuthenticationMethodTypes.mockResolvedValue({
+          authMethodTypes: [AuthenticationMethodType.PASSWORD],
+        });
+        mockListIDPLinks.mockResolvedValue({ result: idpLinks });
+        mockGetActiveIdentityProviders.mockResolvedValue({ identityProviders: activeIdps });
+        mockStartIdentityProviderFlow.mockResolvedValue({ url: "https://idp.example.com/auth" });
+
+        await sendLoginname({
+          loginName: "user@example.com",
+        });
+
+        const failureUrl = new URL(mockStartIdentityProviderFlow.mock.calls[0][0].urls.failureUrl);
+        expect(failureUrl.pathname).toMatch(/\/idp\/google\/failure$/);
+        expect(failureUrl.searchParams.get("postErrorRedirectUrl")).toBe("/loginname");
+      });
+
       test("should redirect to passkey when user has only passkey method and it's allowed", async () => {
         mockGetLoginSettings.mockResolvedValue({ passkeysType: PasskeysType.ALLOWED, allowLocalAuthentication: true });
         mockListAuthenticationMethodTypes.mockResolvedValue({
