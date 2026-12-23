@@ -16,7 +16,8 @@ import { redirect } from "next/navigation";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("signedin");
-  return { title: t("title", { user: "" }) };
+  // the title text has a {user} slot; the tab title stays without a login name (browser history)
+  return { title: t("description") };
 }
 
 export default async function Page(props: { searchParams: Promise<any> }) {

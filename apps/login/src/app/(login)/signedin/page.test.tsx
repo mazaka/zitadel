@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import Page from "./page";
+import Page, { generateMetadata } from "./page";
 
 const { redirect } = vi.hoisted(() => ({
   redirect: vi.fn((url: string) => {
@@ -141,5 +141,11 @@ describe("signedin page", () => {
 
       expect(sessionLib.getSessionValidity).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("signedin metadata", () => {
+  test("tab title carries no login name", async () => {
+    expect(await generateMetadata()).toEqual({ title: "description" });
   });
 });
