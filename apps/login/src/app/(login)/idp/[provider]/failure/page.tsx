@@ -1,14 +1,18 @@
 import { Alert, AlertType } from "@/components/alert";
+import { Button } from "@/components/button";
 import { ChooseAuthenticatorToLogin } from "@/components/choose-authenticator-to-login";
 import { DynamicTheme } from "@/components/dynamic-theme";
 import { Translated } from "@/components/translated";
 import { UserAvatar } from "@/components/user-avatar";
-import { isKnownIdpError } from "@/lib/idp-errors";
+import { isAllowedPostErrorRedirectUrl } from "@/lib/client-utils";
+import { isKnownIdpError, isProviderCancel } from "@/lib/idp-errors";
 import { getServiceConfig } from "@/lib/server/service-url";
 import { getBrandingSettings, getLoginSettings, getUserByID, listAuthenticationMethodTypes } from "@/lib/server/zitadel";
 import { HumanUser, User } from "@zitadel/proto/zitadel/user/v2/user_pb";
 import { AuthenticationMethodType } from "@zitadel/proto/zitadel/user/v2/user_service_pb";
 import { headers } from "next/headers";
+import Link from "next/link";
+import { redirect } from "next/navigation";
 
 export default async function Page(props: {
   searchParams: Promise<Record<string | number | symbol, string | undefined>>;
@@ -16,7 +20,20 @@ export default async function Page(props: {
 }) {
   const searchParams = await props.searchParams;
 
-  const { organization, userId, error } = searchParams;
+  const { organization, userId, error, requestId, postErrorRedirectUrl } = searchParams;
+
+  let backUrl: string | undefined;
+  if (isAllowedPostErrorRedirectUrl(postErrorRedirectUrl)) {
+    const backParams = new URLSearchParams();
+    if (requestId) backParams.set("requestId", requestId);
+    if (organization) backParams.set("organization", organization);
+    backUrl = backParams.size ? `${postErrorRedirectUrl}?${backParams}` : postErrorRedirectUrl;
+  }
+
+  // a cancel at the provider is not an error: back to the login, keeping the app sign-in (requestId)
+  if (backUrl && isProviderCancel(error)) {
+    redirect(backUrl);
+  }
 
   const _headers = await headers();
   const { serviceConfig } = getServiceConfig(_headers);
@@ -86,6 +103,14 @@ export default async function Page(props: {
               params={params}
             ></ChooseAuthenticatorToLogin>
           </>
+        )}
+
+        {backUrl && (
+          <Link href={backUrl}>
+            <Button className="mt-4 w-full">
+              <Translated i18nKey="back" namespace="common" />
+            </Button>
+          </Link>
         )}
       </div>
     </DynamicTheme>
