@@ -317,6 +317,7 @@ export async function handleOIDCFlowInitiation(params: FlowInitiationParams): Pr
 
         const params = new URLSearchParams({
           requestId: requestId,
+          postErrorRedirectUrl: "/loginname",
         });
 
         if (organization) {

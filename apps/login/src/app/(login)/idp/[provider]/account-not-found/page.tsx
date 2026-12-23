@@ -2,7 +2,7 @@ import { Alert, AlertType } from "@/components/alert";
 import { Button } from "@/components/button";
 import { DynamicTheme } from "@/components/dynamic-theme";
 import { Translated } from "@/components/translated";
-import { isAllowedPostErrorRedirectUrl } from "@/lib/client-utils";
+import { buildPostErrorBackUrl } from "@/lib/client-utils";
 import { getServiceConfig } from "@/lib/server/service-url";
 import { getBrandingSettings, getDefaultOrg } from "@/lib/server/zitadel";
 import { Organization } from "@zitadel/proto/zitadel/org/v2/org_pb";
@@ -18,7 +18,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function Page(props: { searchParams: Promise<Record<string | number | symbol, string | undefined>> }) {
   const searchParams = await props.searchParams;
-  const { organization, postErrorRedirectUrl } = searchParams;
+  const { organization } = searchParams;
+  const backUrl = buildPostErrorBackUrl(searchParams);
 
   const _headers = await headers();
   const { serviceConfig } = getServiceConfig(_headers);
@@ -49,8 +50,8 @@ export default async function Page(props: { searchParams: Promise<Record<string 
           </Alert>
         </div>
 
-        {isAllowedPostErrorRedirectUrl(postErrorRedirectUrl) && (
-          <Link href={postErrorRedirectUrl}>
+        {backUrl && (
+          <Link href={backUrl}>
             <Button className="bg-primary-light-500 hover:bg-primary-light-400 dark:bg-primary-dark-500 dark:hover:bg-primary-dark-400 w-full rounded-md px-4 py-3 text-center transition-all">
               <Translated i18nKey="accountNotFound.backToLogin" namespace="idp" />
             </Button>

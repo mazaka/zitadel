@@ -42,4 +42,11 @@ describe("registration-failed page", () => {
     const links = findLinks(await render({ postErrorRedirectUrl: "/loginname" }));
     expect(links.map((l) => l.href)).toEqual(["/loginname"]);
   });
+
+  test("the back link keeps organization and requestId", async () => {
+    const links = findLinks(
+      await render({ postErrorRedirectUrl: "/loginname", organization: "org1", requestId: "oidc_V2_1" }),
+    );
+    expect(links.map((l) => l.href)).toEqual(["/loginname?requestId=oidc_V2_1&organization=org1"]);
+  });
 });

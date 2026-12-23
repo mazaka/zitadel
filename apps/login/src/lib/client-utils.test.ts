@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { handleServerActionResponse, isAllowedPostErrorRedirectUrl, isExternalUrl, isSafeRedirectUri } from "./client-utils";
+import {
+  buildPostErrorBackUrl,
+  handleServerActionResponse,
+  isAllowedPostErrorRedirectUrl,
+  isExternalUrl,
+  isSafeRedirectUri,
+} from "./client-utils";
 
 describe("isSafeRedirectUri", () => {
   beforeEach(() => {
@@ -79,6 +85,7 @@ describe("isAllowedPostErrorRedirectUrl", () => {
   test("accepts the known back link targets", () => {
     expect(isAllowedPostErrorRedirectUrl("/loginname")).toBe(true);
     expect(isAllowedPostErrorRedirectUrl("/idp")).toBe(true);
+    expect(isAllowedPostErrorRedirectUrl("/authenticator/set")).toBe(true);
   });
 
   test.each([
@@ -95,6 +102,32 @@ describe("isAllowedPostErrorRedirectUrl", () => {
     "/LOGINNAME",
   ])("rejects %s", (url) => {
     expect(isAllowedPostErrorRedirectUrl(url)).toBe(false);
+  });
+});
+
+describe("buildPostErrorBackUrl", () => {
+  const context = { requestId: "oidc_V2_1", organization: "org1", linkToSessionId: "s1" };
+
+  test("keeps organization and requestId, but no session id outside the setup page", () => {
+    expect(buildPostErrorBackUrl({ ...context, postErrorRedirectUrl: "/loginname" })).toBe(
+      "/loginname?requestId=oidc_V2_1&organization=org1",
+    );
+  });
+
+  test("returns to the setup page of the session being linked", () => {
+    expect(buildPostErrorBackUrl({ ...context, postErrorRedirectUrl: "/authenticator/set" })).toBe(
+      "/authenticator/set?requestId=oidc_V2_1&organization=org1&sessionId=s1",
+    );
+  });
+
+  test("encodes the values", () => {
+    expect(buildPostErrorBackUrl({ postErrorRedirectUrl: "/loginname", organization: "a&b=//x" })).toBe(
+      "/loginname?organization=a%26b%3D%2F%2Fx",
+    );
+  });
+
+  test.each([undefined, "https://evil.example", "//evil.example"])("returns nothing for %s", (postErrorRedirectUrl) => {
+    expect(buildPostErrorBackUrl({ ...context, postErrorRedirectUrl })).toBeUndefined();
   });
 });
 

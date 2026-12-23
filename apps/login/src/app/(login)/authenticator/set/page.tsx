@@ -191,6 +191,7 @@ export default async function Page(props: { searchParams: Promise<Record<string 
               requestId={requestId}
               organization={sessionWithData.factors?.user?.organizationId}
               sessionId={sessionWithData.id} // tell the callback function to link the IDP
+              postErrorRedirectUrl="/authenticator/set"
               loginHint={sessionWithData.factors?.user?.loginName}
             ></SignInWithIdp>
           </>

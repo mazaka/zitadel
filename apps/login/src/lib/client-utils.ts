@@ -95,8 +95,30 @@ const SANITIZE_BLANK = "about:blank";
 const EXTRA_BLOCKED = new Set(["file:", "blob:", "about:"]);
 
 /** Allowlist for the back link on the IdP error pages. */
-export function isAllowedPostErrorRedirectUrl(url: string | undefined): url is "/loginname" | "/idp" {
-  return url === "/loginname" || url === "/idp";
+export function isAllowedPostErrorRedirectUrl(url: string | undefined): url is "/loginname" | "/idp" | "/authenticator/set" {
+  return url === "/loginname" || url === "/idp" || url === "/authenticator/set";
+}
+
+/**
+ * Back link of the IdP error pages. Keeps the organization and the app sign-in (requestId);
+ * without them the user would continue in the default organization.
+ */
+export function buildPostErrorBackUrl(searchParams: {
+  postErrorRedirectUrl?: string;
+  requestId?: string;
+  organization?: string;
+  linkToSessionId?: string;
+}): string | undefined {
+  const { postErrorRedirectUrl, requestId, organization, linkToSessionId } = searchParams;
+  if (!isAllowedPostErrorRedirectUrl(postErrorRedirectUrl)) return undefined;
+
+  const params = new URLSearchParams();
+  if (requestId) params.set("requestId", requestId);
+  if (organization) params.set("organization", organization);
+  // the setup page resolves the user from this session
+  if (postErrorRedirectUrl === "/authenticator/set" && linkToSessionId) params.set("sessionId", linkToSessionId);
+
+  return params.size ? `${postErrorRedirectUrl}?${params}` : postErrorRedirectUrl;
 }
 
 /**

@@ -4,7 +4,7 @@ import { ChooseAuthenticatorToLogin } from "@/components/choose-authenticator-to
 import { DynamicTheme } from "@/components/dynamic-theme";
 import { Translated } from "@/components/translated";
 import { UserAvatar } from "@/components/user-avatar";
-import { isAllowedPostErrorRedirectUrl } from "@/lib/client-utils";
+import { buildPostErrorBackUrl } from "@/lib/client-utils";
 import { isKnownIdpError, isProviderCancel } from "@/lib/idp-errors";
 import { getServiceConfig } from "@/lib/server/service-url";
 import { getBrandingSettings, getLoginSettings, getUserByID, listAuthenticationMethodTypes } from "@/lib/server/zitadel";
@@ -20,15 +20,9 @@ export default async function Page(props: {
 }) {
   const searchParams = await props.searchParams;
 
-  const { organization, userId, error, requestId, postErrorRedirectUrl } = searchParams;
+  const { organization, userId, error } = searchParams;
 
-  let backUrl: string | undefined;
-  if (isAllowedPostErrorRedirectUrl(postErrorRedirectUrl)) {
-    const backParams = new URLSearchParams();
-    if (requestId) backParams.set("requestId", requestId);
-    if (organization) backParams.set("organization", organization);
-    backUrl = backParams.size ? `${postErrorRedirectUrl}?${backParams}` : postErrorRedirectUrl;
-  }
+  const backUrl = buildPostErrorBackUrl(searchParams);
 
   // a cancel at the provider is not an error: back to the login, keeping the app sign-in (requestId)
   if (backUrl && isProviderCancel(error)) {

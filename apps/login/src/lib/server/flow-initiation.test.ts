@@ -1132,5 +1132,8 @@ describe("handleOIDCFlowInitiation — idp scope (urn:zitadel:iam:org:idp:id)", 
     expect(successUrl.searchParams.get("requestId")).toBe("oidc_abc123");
     expect(isIdpFlowProofValid(successUrl.searchParams.get("flowFingerprint") ?? undefined, "fp123")).toBe(true);
     expect(isIdpFlowProofValid(successUrl.searchParams.get("flowFingerprint") ?? undefined, "other-fp")).toBe(false);
+
+    const failureUrl = new URL(mockStartIdentityProviderFlow.mock.calls[0][0].urls.failureUrl);
+    expect(failureUrl.searchParams.get("postErrorRedirectUrl")).toBe("/loginname");
   });
 });
