@@ -158,8 +158,9 @@ export async function getBrandingSettings({
       .then((resp) => (resp.settings ? resp.settings : undefined));
   };
 
+  // asset URLs (logo, font) carry the public host of the request, so each host needs its own entry
   return freshCache(
-    instanceCacheKey(serviceConfig, `getBrandingSettings-${organization || "instance"}`),
+    instanceCacheKey(serviceConfig, `getBrandingSettings-${serviceConfig.publicHost || "-"}-${organization || "instance"}`),
     fetcher,
     getTTLForKey("getBrandingSettings", longCacheTTL),
   );

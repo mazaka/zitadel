@@ -1,5 +1,5 @@
 import { createServiceForHost } from "@/lib/server/service";
-import { addHumanUser, createUser, startIdentityProviderFlow, updateUser } from "@/lib/server/zitadel";
+import { addHumanUser, createUser, getBrandingSettings, startIdentityProviderFlow, updateUser } from "@/lib/server/zitadel";
 import { create } from "@zitadel/client";
 import { TextQueryMethod } from "@zitadel/proto/zitadel/object/v2/object_pb";
 import { CreateUserRequestSchema, UpdateUserRequestSchema } from "@zitadel/proto/zitadel/user/v2/user_service_pb";
@@ -331,5 +331,33 @@ describe("startIdentityProviderFlow", () => {
     });
 
     expect(result).toEqual({ url: "https://idp.example.com/auth" });
+  });
+});
+
+describe("getBrandingSettings cache", () => {
+  const getBranding = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getBranding.mockImplementation(async () => ({ settings: { primaryColor: "#000" } }));
+    vi.mocked(createServiceForHost).mockResolvedValue({ getBrandingSettings: getBranding } as any);
+  });
+
+  const config = (publicHost: string) => ({
+    baseUrl: "https://api.example.com",
+    instanceHost: "instance.example.com",
+    publicHost,
+  });
+
+  test("caches per public host, because asset URLs carry the host", async () => {
+    await getBrandingSettings({ serviceConfig: config("a.example.com"), organization: "branding-org-1" });
+    await getBrandingSettings({ serviceConfig: config("b.example.com"), organization: "branding-org-1" });
+    expect(getBranding).toHaveBeenCalledTimes(2);
+  });
+
+  test("reuses the entry for the same host and organization", async () => {
+    await getBrandingSettings({ serviceConfig: config("a.example.com"), organization: "branding-org-2" });
+    await getBrandingSettings({ serviceConfig: config("a.example.com"), organization: "branding-org-2" });
+    expect(getBranding).toHaveBeenCalledTimes(1);
   });
 });

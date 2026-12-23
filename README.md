@@ -14,6 +14,7 @@ Dieser Fork dient ausschließlich dem Projekt asncy. Es gibt keine Upstream-Beit
 | `asncy: footer` | Footer auf jeder Login-Seite: Impressum (`customLink`), Datenschutz, Nutzungsbedingungen aus den Legal-Settings der Organisation (`{{.Lang}}` ersetzt) und Link „Quellcode“; Texte über die Schlüssel `asncy.footer.*` |
 | `asncy: login languages` | `ko` und `vi` freigeschaltet; Sprachliste je Organisation aus dem Org-Metadatum `asncy.languages` (`{"languages":[…],"default":"…"}`), sonst aus `ASNCY_LANGUAGES` (Codes, die der Login nicht kennt, werden verworfen); alle `Accept-Language`-Einträge nach Präferenz; fehlende Texte je Schlüssel englisch |
 | `asncy: idp` | Rückweg-URLs zum externen IdP (`successUrl`/`failureUrl`) und alle absoluten Login-URLs nutzen das Schema aus `X-Forwarded-Proto` statt `http` für jeden Host mit „localhost“. Abbruch beim Anbieter (`access_denied`, `user_cancelled_authorize`) führt von der Fehlerseite zurück zum Login (mit `organization`/`requestId`), andere IdP-Fehler zeigen dort einen Zurück-Link |
+| `asncy: branding cache` | Cache der Branding-Settings je Public Host: die Asset-URLs (Logo, Schrift) tragen den Host der Anfrage, sonst lädt eine Community-Subdomain das Logo vom Host einer anderen (CSP `img-src 'self'` blockt es) |
 | `asncy: core languages` | Kern kennt `vi` (drei Sprachdateien mit englischem Basistext); keine Go-Änderung |
 
 ## Lizenzen
