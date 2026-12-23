@@ -12,6 +12,9 @@ import (
 )
 
 func (s *Server) PasswordReset(ctx context.Context, req *connect.Request[user.PasswordResetRequest]) (_ *connect.Response[user.PasswordResetResponse], err error) {
+	if err = s.command.CheckPermissionUserCredentials(ctx, req.Msg.GetUserId()); err != nil {
+		return nil, err
+	}
 	var details *domain.ObjectDetails
 	var code *string
 
@@ -49,6 +52,9 @@ func notificationTypeToDomain(notificationType user.NotificationType) domain.Not
 }
 
 func (s *Server) SetPassword(ctx context.Context, req *connect.Request[user.SetPasswordRequest]) (_ *connect.Response[user.SetPasswordResponse], err error) {
+	if err = s.command.CheckPermissionUserCredentials(ctx, req.Msg.GetUserId()); err != nil {
+		return nil, err
+	}
 	var details *domain.ObjectDetails
 
 	switch v := req.Msg.GetVerification().(type) {

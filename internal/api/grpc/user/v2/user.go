@@ -373,6 +373,9 @@ func (s *Server) ResendInviteCode(ctx context.Context, req *connect.Request[user
 }
 
 func (s *Server) VerifyInviteCode(ctx context.Context, req *connect.Request[user.VerifyInviteCodeRequest]) (*connect.Response[user.VerifyInviteCodeResponse], error) {
+	if err := s.command.CheckPermissionUserCredentials(ctx, req.Msg.GetUserId()); err != nil {
+		return nil, err
+	}
 	details, err := s.command.VerifyInviteCode(ctx, req.Msg.GetUserId(), req.Msg.GetVerificationCode())
 	if err != nil {
 		return nil, err

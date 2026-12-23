@@ -16,6 +16,7 @@ Dieser Fork dient ausschließlich dem Projekt asncy. Es gibt keine Upstream-Beit
 | `asncy: idp` | Rückweg-URLs zum externen IdP (`successUrl`/`failureUrl`) und alle absoluten Login-URLs nutzen das Schema aus `X-Forwarded-Proto` statt `http` für jeden Host mit „localhost“. Abbruch beim Anbieter (`access_denied`, `user_cancelled_authorize`) führt von der Fehlerseite zurück zum Login (mit `organization`/`requestId`), auch nach automatischer Weiterleitung zum einzigen IdP der Org oder zum verknüpften IdP des Kontos und nach IdP-Start aus Registrierung oder IdP-Scope; beim Verknüpfen auf `/authenticator/set` zurück auf diese Seite. Andere IdP-Fehler, „Konto nicht gefunden“ und „Registrierung fehlgeschlagen“ zeigen einen Zurück-Link mit denselben Parametern |
 | `asncy: branding cache` | Cache der Branding-Settings je Public Host: die Asset-URLs (Logo, Schrift) tragen den Host der Anfrage, sonst lädt eine Community-Subdomain das Logo vom Host einer anderen (CSP `img-src 'self'` blockt es). Eigener LRU, damit beliebige Subdomains keine anderen Cache-Einträge verdrängen |
 | `asncy: core languages` | Kern kennt `vi` (drei Sprachdateien mit englischem Basistext); keine Go-Änderung |
+| `asncy: permissions` | Berechtigungsprüfung für `SetPassword` (v2, v2beta), `PasswordReset` (v2, v2beta) und `VerifyInviteCode` (v2): erlaubt nur für das eigene Konto oder mit `user.write` in der Organisation des Zielkontos (aus dem Event-Store, nicht aus dem Request). Ohne Berechtigung immer dieselbe Antwort `PermissionDenied`. Geprüft in den API-Handlern, damit Login V1 unverändert bleibt. Baustein `CheckPermissionUserCredentials` in `internal/command` mit Tests |
 
 ## Lizenzen
 Unverändert wie Upstream: Der Kern steht unter AGPL-3.0 (`LICENSE`, `LICENSING.md`), `apps/login` unter MIT (`apps/login/LICENSE`). Beide Images enthalten die jeweilige Lizenzdatei.
@@ -23,6 +24,7 @@ Unverändert wie Upstream: Der Kern steht unter AGPL-3.0 (`LICENSE`, `LICENSING.
 ## Update auf ein neues Zitadel-Release
 1. `git fetch upstream --tags` und `git switch -c asncy/<neu> <neues Tag>`.
 2. Die Commits des bisherigen Branches übertragen: `git cherry-pick <Tag-des-alten-Release>..asncy/<alt>`. Konflikte je Commit lösen. Nachträge zu einem Thema (gleiches Präfix) dabei per `git rebase -i` in dessen Commit einfalten, damit je Thema ein Commit bleibt. Neue Upstream-Workflows löschen. Bringt Upstream selbst `vi` mit, den Commit `asncy: core languages` verwerfen.
+   Prüft Upstream bei diesen Aufrufen selbst die Berechtigung, den Commit `asncy: permissions` verwerfen und nur seine Tests behalten. Schlagen sie gegen die Upstream-Lösung fehl, bleibt nur der fehlende Rest als Commit. In asncy-auth danach `make test-authz` ausführen.
 3. `asncy/UPSTREAM` auf Version und Commit des neuen Tags setzen und `asncy/guard.sh` ausführen.
 4. Diff-Review aller asncy-Commits gegen das neue Tag (Passwortpfad: keine neue Verarbeitung, keine Logs von Formularwerten).
 5. In asncy-auth lokal bauen und testen (`make fork-build REF=asncy/<neu>`).
