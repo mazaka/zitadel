@@ -1,5 +1,12 @@
 import { createServiceForHost } from "@/lib/server/service";
-import { addHumanUser, createUser, getBrandingSettings, startIdentityProviderFlow, updateUser } from "@/lib/server/zitadel";
+import {
+  addHumanUser,
+  createUser,
+  getBrandingSettings,
+  getInstanceId,
+  startIdentityProviderFlow,
+  updateUser,
+} from "@/lib/server/zitadel";
 import { create } from "@zitadel/client";
 import { TextQueryMethod } from "@zitadel/proto/zitadel/object/v2/object_pb";
 import { CreateUserRequestSchema, UpdateUserRequestSchema } from "@zitadel/proto/zitadel/user/v2/user_service_pb";
@@ -359,5 +366,22 @@ describe("getBrandingSettings cache", () => {
     await getBrandingSettings({ serviceConfig: config("a.example.com"), organization: "branding-org-2" });
     await getBrandingSettings({ serviceConfig: config("a.example.com"), organization: "branding-org-2" });
     expect(getBranding).toHaveBeenCalledTimes(1);
+  });
+
+  test("many hosts do not evict other cached settings", async () => {
+    const getLogin = vi.fn(async () => ({ details: { resourceOwner: "instance-1" } }));
+    vi.mocked(createServiceForHost).mockResolvedValue({
+      getBrandingSettings: getBranding,
+      getLoginSettings: getLogin,
+    } as any);
+    const serviceConfig = { baseUrl: "https://api.example.com", instanceHost: "flush.example.com" };
+
+    await getInstanceId({ serviceConfig });
+    for (let i = 0; i < 150; i++) {
+      await getBrandingSettings({ serviceConfig: config(`h${i}.example.com`), organization: "branding-org-3" });
+    }
+    await getInstanceId({ serviceConfig });
+
+    expect(getLogin).toHaveBeenCalledTimes(1);
   });
 });

@@ -89,6 +89,8 @@ function instanceCacheKey(serviceConfig: ServiceConfig, key: string): string {
 }
 
 const promiseCache = new PromiseCache(Number(cacheConfig.maxSize) || 100);
+// branding keys include the request host, which any subdomain can vary → own LRU so they cannot evict other settings
+const brandingCache = new PromiseCache(Number(cacheConfig.maxSize) || 100);
 
 /**
  * A stale-while-revalidate in-memory cache to keep data fresh and deduplicate concurrent requests.
@@ -97,12 +99,12 @@ const promiseCache = new PromiseCache(Number(cacheConfig.maxSize) || 100);
  * The cache is bounded and periodically swept for expired entries
  * to prevent unbounded memory growth.
  */
-function freshCache<T>(key: string, fetcher: () => Promise<T>, ttlMs: number): Promise<T> {
+function freshCache<T>(key: string, fetcher: () => Promise<T>, ttlMs: number, cache = promiseCache): Promise<T> {
   if (!useCache) {
     return fetcher();
   }
 
-  return promiseCache.getOrFetch(key, fetcher, ttlMs);
+  return cache.getOrFetch(key, fetcher, ttlMs);
 }
 
 export async function getHostedLoginTranslation({
@@ -163,6 +165,7 @@ export async function getBrandingSettings({
     instanceCacheKey(serviceConfig, `getBrandingSettings-${serviceConfig.publicHost || "-"}-${organization || "instance"}`),
     fetcher,
     getTTLForKey("getBrandingSettings", longCacheTTL),
+    brandingCache,
   );
 }
 
