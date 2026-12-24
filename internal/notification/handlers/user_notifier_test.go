@@ -1994,6 +1994,10 @@ func (c *notificationChannels) EmailConfig(context.Context) (*email.Config, erro
 	return c.emailConfig, nil
 }
 
+func (c *notificationChannels) OrgSender(_ context.Context, config *email.Config, _ string) (*email.Config, error) {
+	return config, nil
+}
+
 func (c *notificationChannels) Email(context.Context, *email.Config) (*senders.Chain, error) {
 	return &c.Chain, nil
 }

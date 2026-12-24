@@ -86,6 +86,8 @@ type WorkerConfig struct {
 	// SMTPRules are applied to the emails sent through a matching SMTP provider.
 	// The first matching rule is applied.
 	SMTPRules []smtp.RuleConfig
+	// SMTP replaces the email provider of the instance if its host is set.
+	SMTP smtp.ProviderConfig
 }
 
 // nowFunc makes [time.Now] mockable

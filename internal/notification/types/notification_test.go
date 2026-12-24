@@ -39,7 +39,9 @@ type testChannels struct {
 	noChannel bool
 	// noChain simulates a failed connection to the provider
 	noChain     bool
+	chainErr    error
 	emailConfig *email.Config
+	senderErr   error
 	rule        smtp.Rule
 
 	// sentEmails is the amount of emails already sent through the provider
@@ -47,6 +49,7 @@ type testChannels struct {
 	sentEmailsErr error
 
 	ruleRequested      bool
+	senderOrgs         []string
 	sentEmailsRequests []sentEmailsRequest
 	// chainsCreated counts the connections to the provider
 	chainsCreated int
@@ -67,8 +70,16 @@ func (c *testChannels) EmailConfig(context.Context) (*email.Config, error) {
 	return c.emailConfig, nil
 }
 
+func (c *testChannels) OrgSender(_ context.Context, config *email.Config, orgID string) (*email.Config, error) {
+	c.senderOrgs = append(c.senderOrgs, orgID)
+	return config, c.senderErr
+}
+
 func (c *testChannels) Email(context.Context, *email.Config) (*senders.Chain, error) {
 	c.chainsCreated++
+	if c.chainErr != nil {
+		return nil, c.chainErr
+	}
 	if c.noChain {
 		return senders.ChainChannels(), nil
 	}
@@ -137,6 +148,7 @@ func TestSendEmail(t *testing.T) {
 
 	limit := &smtp.RuleLimit{Count: 3, Window: smtp.RuleDuration(time.Hour)}
 	errCount := errors.New("count failed")
+	errConnection := errors.New("connection failed")
 
 	tests := []struct {
 		name              string
@@ -171,6 +183,27 @@ func TestSendEmail(t *testing.T) {
 				assert.ErrorIs(t, err, new(zchannels.CancelError))
 			},
 			wantChainsCreated: 1,
+		},
+		{
+			name:              "connection to the provider failed, retried",
+			channels:          &testChannels{emailConfig: smtpConfig, chainErr: errConnection},
+			text:              linkText,
+			wantRuleRequested: true,
+			wantErr: func(t *testing.T, err error) {
+				assert.ErrorIs(t, err, errConnection)
+				assert.NotErrorIs(t, err, new(zchannels.CancelError))
+			},
+			wantChainsCreated: 1,
+		},
+		{
+			name:              "sender of the organization not readable, retried",
+			channels:          &testChannels{emailConfig: smtpConfig, senderErr: errConnection},
+			text:              linkText,
+			wantRuleRequested: true,
+			wantErr: func(t *testing.T, err error) {
+				assert.ErrorIs(t, err, errConnection)
+				assert.NotErrorIs(t, err, new(zchannels.CancelError))
+			},
 		},
 		{
 			name:              "invalid url template, no connection to the provider",
@@ -529,6 +562,9 @@ func TestSendEmail(t *testing.T) {
 			)
 
 			assert.Equal(t, tt.wantRuleRequested, tt.channels.ruleRequested)
+			if !tt.channels.noChannel {
+				assert.Equal(t, []string{"org1"}, tt.channels.senderOrgs, "the sender depends on the organization of the recipient")
+			}
 			if tt.wantSentEmailsCounted {
 				require.Len(t, tt.channels.sentEmailsRequests, 1)
 				request := tt.channels.sentEmailsRequests[0]

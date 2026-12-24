@@ -35,12 +35,17 @@ type channels struct {
 	q         *handlers.NotificationQueries
 	counters  counters
 	smtpRules smtp.Rules
+	// runtimeSMTP replaces the email provider of the instance if set
+	runtimeSMTP *smtp.Config
+	orgMetadata orgMetadataQueries
 }
 
-func newChannels(q *handlers.NotificationQueries, smtpRules smtp.Rules) *channels {
+func newChannels(q *handlers.NotificationQueries, smtpRules smtp.Rules, runtimeSMTP *smtp.Config, orgMetadata orgMetadataQueries) *channels {
 	c := &channels{
-		q:         q,
-		smtpRules: smtpRules,
+		q:           q,
+		smtpRules:   smtpRules,
+		runtimeSMTP: runtimeSMTP,
+		orgMetadata: orgMetadata,
 		counters: counters{
 			success: deliveryMetrics{
 				email: "successful_deliveries_email",
@@ -71,6 +76,12 @@ func registerCounter(counter, desc string) {
 }
 
 func (c *channels) EmailConfig(ctx context.Context) (*email.Config, error) {
+	if c.runtimeSMTP != nil {
+		return &email.Config{
+			ProviderConfig: &email.Provider{ID: "runtime", Description: "SMTP provider of the runtime configuration"},
+			SMTPConfig:     c.runtimeSMTP,
+		}, nil
+	}
 	return c.q.GetActiveEmailConfig(ctx)
 }
 

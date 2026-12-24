@@ -62,7 +62,11 @@ func generateEmail(
 	// The channels connect to the provider and are closed when the message is handled.
 	// They are therefore only created once the email is ready to be sent.
 	emailChannels, err := channels.Email(ctx, config)
-	logging.OnError(ctx, err).Error("could not create email channel")
+	if err != nil {
+		// The provider could not be reached or refused the credentials, so the email is retried.
+		logging.OnError(ctx, err).Error("could not create email channel")
+		return err
+	}
 	if emailChannels == nil || emailChannels.Len() == 0 {
 		return zchannels.NewCancelError(
 			zerrors.ThrowPreconditionFailed(nil, "MAIL-w8nfow", "Errors.Notification.Channels.NotPresent"),

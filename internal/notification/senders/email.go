@@ -31,18 +31,19 @@ func EmailChannels(
 		logging.WithFields(
 			"instance", authz.GetInstance(ctx).InstanceID(),
 		).OnError(err).Debug("initializing SMTP channel failed")
-		if err == nil {
-			channels = append(
-				channels,
-				instrumenting.Wrap(
-					ctx,
-					p,
-					smtpSpanName,
-					successMetricName,
-					failureMetricName,
-				),
-			)
+		if err != nil {
+			return nil, err
 		}
+		channels = append(
+			channels,
+			instrumenting.Wrap(
+				ctx,
+				p,
+				smtpSpanName,
+				successMetricName,
+				failureMetricName,
+			),
+		)
 	}
 	if emailConfig.WebhookConfig != nil {
 		webhookChannel, err := webhook.InitChannel(ctx, *emailConfig.WebhookConfig)

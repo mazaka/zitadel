@@ -49,6 +49,11 @@ func Register(
 		return fmt.Errorf("invalid notification config: %w", err)
 	}
 
+	runtimeSMTP, err := notificationWorkerConfig.SMTP.Compile()
+	if err != nil {
+		return fmt.Errorf("invalid notification config: smtp: %w", err)
+	}
+
 	if !notificationWorkerConfig.LegacyEnabled {
 		queue.ShouldStart()
 	}
@@ -57,7 +62,7 @@ func Register(
 	projections = nil
 
 	q := handlers.NewNotificationQueries(queries, es, externalDomain, externalPort, externalSecure, fileSystemPath, userEncryption, smtpEncryption, smsEncryption, httpClient)
-	c := newChannels(q, smtpRules)
+	c := newChannels(q, smtpRules, runtimeSMTP, queries)
 	projections = append(projections, handlers.NewUserNotifier(ctx, projection.ApplyCustomConfig(userHandlerCustomConfig), commands, q, c, otpEmailTmpl, notificationWorkerConfig, queue))
 	projections = append(projections, handlers.NewQuotaNotifier(ctx, projection.ApplyCustomConfig(quotaHandlerCustomConfig), commands, q, c))
 	projections = append(projections, handlers.NewBackChannelLogoutNotifier(

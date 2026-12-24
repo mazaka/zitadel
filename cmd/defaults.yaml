@@ -657,6 +657,16 @@ Notifications:
   #     Headers:
   #       X-Instance-ID: "{{.InstanceID}}"
   SMTPRules: [] # ZITADEL_NOTIFICATIONS_SMTPRULES
+  # If Host is set, all emails are sent through this provider and the one configured on the instance is ignored.
+  # Credentials require TLS. The sender can be overwritten per organization with the metadata asncy.sender.
+  SMTP:
+    # must include the port
+    Host: # ZITADEL_NOTIFICATIONS_SMTP_HOST
+    User: # ZITADEL_NOTIFICATIONS_SMTP_USER
+    Password: # ZITADEL_NOTIFICATIONS_SMTP_PASSWORD
+    TLS: false # ZITADEL_NOTIFICATIONS_SMTP_TLS
+    From: # ZITADEL_NOTIFICATIONS_SMTP_FROM
+    FromName: # ZITADEL_NOTIFICATIONS_SMTP_FROMNAME
 
 Executions:
   # The amount of workers processing the execution request events.

@@ -33,6 +33,8 @@ type Notify func(
 type ChannelChains interface {
 	// EmailConfig returns the active email provider of the instance.
 	EmailConfig(context.Context) (*email.Config, error)
+	// OrgSender returns the config with the sender of the organization.
+	OrgSender(ctx context.Context, config *email.Config, orgID string) (*email.Config, error)
 	// Email returns the channels of the email provider.
 	// The channels connect to the provider, so they are only created right before an email is sent.
 	Email(context.Context, *email.Config) (*senders.Chain, error)
@@ -86,6 +88,10 @@ func SendEmail(
 			)
 		}
 		rule := smtpRule(ctx, channels, config, user)
+		config, err = channels.OrgSender(ctx, config, user.ResourceOwner)
+		if err != nil {
+			return err
+		}
 		args = mapNotifyUserToArgs(user, args)
 		sanitizeArgsForHTML(args)
 		url, err := urlFromTemplate(urlTmpl, args)
