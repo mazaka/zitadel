@@ -81,7 +81,11 @@ func (email *Email) HandleMessage(message channels.Message) error {
 		return err
 	}
 
-	return email.smtpClient.Quit()
+	// The server has accepted the email, an error would send it again.
+	if err := email.smtpClient.Quit(); err != nil {
+		logging.WithError(err).Warn("could not close smtp session after sending")
+	}
+	return nil
 }
 
 func (smtpConfig SMTP) connectToSMTP(tlsRequired bool) (client *smtp.Client, err error) {
@@ -101,13 +105,14 @@ func (smtpConfig SMTP) connectToSMTP(tlsRequired bool) (client *smtp.Client, err
 
 	err = smtpConfig.smtpAuth(client, host)
 	if err != nil {
+		client.Close()
 		return nil, err
 	}
 	return client, nil
 }
 
 func (smtpConfig SMTP) getSMTPClient() (*smtp.Client, error) {
-	client, err := smtp.Dial(smtpConfig.Host)
+	client, err := dialWithDeadline(smtpConfig.Host)
 	if err != nil {
 		return nil, zerrors.ThrowInternal(err, "EMAIL-skwos", "Errors.SMTP.CouldNotDial")
 	}
@@ -115,7 +120,7 @@ func (smtpConfig SMTP) getSMTPClient() (*smtp.Client, error) {
 }
 
 func (smtpConfig SMTP) getSMTPClientWithTls(host string) (*smtp.Client, error) {
-	conn, err := tls.Dial("tcp", smtpConfig.Host, &tls.Config{})
+	conn, err := dialTLSWithDeadline(smtpConfig.Host)
 
 	if errors.As(err, &tls.RecordHeaderError{}) {
 		logging.OnError(err).Warn("could not connect using normal tls. trying starttls instead...")
@@ -142,6 +147,7 @@ func (smtpConfig SMTP) getSMTPClientWithStartTls(host string) (*smtp.Client, err
 	if err := client.StartTLS(&tls.Config{
 		ServerName: host,
 	}); err != nil {
+		client.Close()
 		return nil, zerrors.ThrowInternal(err, "EMAIL-guvsQ", "Errors.SMTP.CouldNotStartTLS")
 	}
 	return client, nil

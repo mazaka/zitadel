@@ -35,6 +35,8 @@ type NotificationWorker struct {
 	channels types.ChannelChains
 	config   WorkerConfig
 	now      nowFunc
+	// codeOutdated is checked before each attempt, the projection only checks before queueing.
+	codeOutdated func(ctx context.Context, request *notification.Request, now time.Time) (bool, error)
 }
 
 // Timeout implements the Timeout-function of [river.Worker].
@@ -50,6 +52,18 @@ func (w *NotificationWorker) Work(ctx context.Context, job *river.Job[*notificat
 	// if the notification is too old, we can directly cancel
 	if job.CreatedAt.Add(w.config.MaxTtl).Before(w.now()) {
 		return river.JobCancel(errors.New("notification is too old"))
+	}
+
+	if w.codeOutdated != nil {
+		outdated, err := w.codeOutdated(ctx, job.Args, w.now())
+		if err != nil {
+			return err
+		}
+		if outdated {
+			logging.WithFields("instanceID", job.Args.Aggregate.InstanceID, "notification", job.Args.Aggregate.ID).
+				Info("notification skipped, its code is no longer valid")
+			return nil
+		}
 	}
 
 	// We do not trigger the projection to reduce load on the database. By the time the notification is processed,
@@ -119,6 +133,8 @@ func NewNotificationWorker(
 		queries:  queries,
 		channels: channels,
 		now:      time.Now,
+
+		codeOutdated: queries.codeOutdated,
 	}
 }
 
