@@ -31,8 +31,10 @@ func TestNotificationWorker_Work_sentAfterJobTimeout(t *testing.T) {
 	commands.EXPECT().InviteCodeSent(gomock.Any(), userID, orgID, gomock.Any()).
 		DoAndReturn(func(ctx context.Context, _, _ string, _ senders.DeliveryInfo) error {
 			assert.NoError(t, ctx.Err())
-			_, limited := ctx.Deadline()
+			deadline, limited := ctx.Deadline()
 			assert.True(t, limited)
+			// default of TransactionDuration
+			assert.Greater(t, time.Until(deadline), 10*time.Second)
 			assert.Equal(t, instanceID, authz.GetInstance(ctx).InstanceID())
 			assert.Equal(t, NotifyUserID, authz.GetCtxData(ctx).UserID)
 			return nil

@@ -27,7 +27,9 @@ const (
 	OTP  = "OTP"
 )
 
-const sentTimeout = 5 * time.Second
+// sentTimeout matches the default push timeout of the eventstore. It must not be shorter than the timeout of the job,
+// otherwise a short stall of the database would lose events, which are not written again.
+const sentTimeout = 15 * time.Second
 
 type NotificationWorker struct {
 	river.WorkerDefaults[*notification.Request]
