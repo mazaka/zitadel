@@ -82,7 +82,7 @@ func (email *Email) HandleMessage(message channels.Message) error {
 	}
 
 	// The server has accepted the email, an error would send it again.
-	if err := email.smtpClient.Quit(); err != nil {
+	if err := quitWithTimeout(email.smtpClient); err != nil {
 		logging.WithError(err).Warn("could not close smtp session after sending")
 	}
 	return nil

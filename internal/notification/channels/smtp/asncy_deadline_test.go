@@ -144,6 +144,23 @@ func mailServer(t *testing.T, dataAnswer, quitAnswer string, accepted *atomic.In
 	})
 }
 
+func TestEmail_HandleMessage_silentQuit(t *testing.T) {
+	previous := quitTimeout
+	quitTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { quitTimeout = previous })
+
+	var accepted atomic.Int32
+	// a line without its end is no complete answer, the client keeps waiting
+	address := mailServer(t, "250 ok\r\n", "221", &accepted)
+	channel, err := InitChannel(&Config{SMTP: SMTP{Host: address}, From: "from@example.com"})
+	require.NoError(t, err)
+	start := time.Now()
+	err = channel.HandleMessage(&messages.Email{Recipients: []string{"to@example.com"}, Subject: "subject", Content: "content"})
+	require.NoError(t, err)
+	assert.Less(t, time.Since(start), 5*time.Second)
+	assert.Equal(t, int32(1), accepted.Load())
+}
+
 func TestEmail_HandleMessage_acceptedOnce(t *testing.T) {
 	for _, tt := range []struct {
 		name, data, quit string

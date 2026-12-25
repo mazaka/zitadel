@@ -11,6 +11,15 @@ import (
 // would otherwise block a worker forever, and with it the emails of all organizations.
 var sessionTimeout = 30 * time.Second
 
+// quitTimeout is short, the email is already accepted and the worker is needed for the next one.
+var quitTimeout = 2 * time.Second
+
+func quitWithTimeout(client *smtp.Client) error {
+	timer := time.AfterFunc(quitTimeout, func() { client.Close() })
+	defer timer.Stop()
+	return client.Quit()
+}
+
 func dialWithDeadline(address string) (*smtp.Client, error) {
 	host, _, err := net.SplitHostPort(address)
 	if err != nil {

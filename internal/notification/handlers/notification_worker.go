@@ -27,6 +27,8 @@ const (
 	OTP  = "OTP"
 )
 
+const sentTimeout = 5 * time.Second
+
 type NotificationWorker struct {
 	river.WorkerDefaults[*notification.Request]
 
@@ -204,7 +206,10 @@ func (w *NotificationWorker) sendNotificationQueue(ctx context.Context, request 
 		return stateRejection(authz.WithInstanceID(ctx, request.Aggregate.InstanceID), w.commands, request.Aggregate, request.EventType, err)
 	}
 
-	err = sentHandler(authz.WithInstanceID(ctx, request.Aggregate.InstanceID), w.commands, request.Aggregate.ID, request.Aggregate.ResourceOwner, generatorInfo, *deliveryInfo, args)
+	// The notification is sent, so its event has to be stated even if sending exceeded the timeout of the job.
+	sentCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sentTimeout)
+	defer cancel()
+	err = sentHandler(authz.WithInstanceID(sentCtx, request.Aggregate.InstanceID), w.commands, request.Aggregate.ID, request.Aggregate.ResourceOwner, generatorInfo, *deliveryInfo, args)
 	logging.WithFields("instanceID", request.Aggregate.InstanceID, "notification", request.Aggregate.ID).
 		OnError(err).Error("could not set notification event on aggregate")
 	return nil
