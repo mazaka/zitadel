@@ -568,6 +568,51 @@ describe("sendLoginname", () => {
       });
     });
 
+    describe("Linked IDP with enumeration protection", () => {
+      const { PASSWORD, IDP, PASSKEY } = AuthenticationMethodType;
+
+      beforeEach(() => {
+        mockListIDPLinks.mockResolvedValue({ result: [{ idpId: "idp123" }] });
+        mockStartIdentityProviderFlow.mockResolvedValue({ url: "https://idp.example.com/auth" });
+      });
+
+      test.each([
+        ["only an IDP", [IDP]],
+        ["password and IDP", [PASSWORD, IDP]],
+      ])("should answer like for an unknown user with %s", async (_name, authMethodTypes) => {
+        mockGetLoginSettings.mockResolvedValue({ allowLocalAuthentication: true, ignoreUnknownUsernames: true });
+        const command = { loginName: "user@example.com", organization: "org123", requestId: "oidc_req123" };
+
+        mockListAuthenticationMethodTypes.mockResolvedValue({ authMethodTypes });
+        const known = await sendLoginname(command);
+        mockSearchUsers.mockResolvedValue({ result: [] });
+        const unknown = await sendLoginname(command);
+
+        expect(known).toEqual(unknown);
+        expect((known as any).redirect).toMatch(/^\/password\?/);
+        expect(mockStartIdentityProviderFlow).not.toHaveBeenCalled();
+        expect(mockCreateSessionAndUpdateCookie).not.toHaveBeenCalled();
+      });
+
+      test("should still redirect to the IDP when local authentication is not allowed", async () => {
+        mockGetLoginSettings.mockResolvedValue({ allowLocalAuthentication: false, ignoreUnknownUsernames: true });
+        mockListAuthenticationMethodTypes.mockResolvedValue({ authMethodTypes: [PASSWORD, IDP] });
+
+        const result = await sendLoginname({ loginName: "user@example.com" });
+
+        expect(result).toEqual({ redirect: "https://idp.example.com/auth" });
+      });
+
+      test("should still prefer a passkey", async () => {
+        mockGetLoginSettings.mockResolvedValue({ allowLocalAuthentication: true, ignoreUnknownUsernames: true });
+        mockListAuthenticationMethodTypes.mockResolvedValue({ authMethodTypes: [PASSKEY, IDP] });
+
+        const result = await sendLoginname({ loginName: "user@example.com" });
+
+        expect((result as any).redirect).toMatch(/^\/passkey\?/);
+      });
+    });
+
     describe("Multiple authentication methods", () => {
       test("should prefer passkey when multiple methods available", async () => {
         mockListAuthenticationMethodTypes.mockResolvedValue({

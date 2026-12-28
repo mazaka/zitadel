@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 vi.mock("@/lib/server/zitadel", () => ({
   addHumanUser: vi.fn(),
   addIDPLink: vi.fn(),
+  getActiveIdentityProviders: vi.fn(),
   getLoginSettings: vi.fn(),
   getUserByID: vi.fn(),
   listAuthenticationMethodTypes: vi.fn(),
@@ -65,7 +66,10 @@ describe("registerUserAndLinkToIDP", () => {
     zitadel = vi.mocked(await import("@/lib/server/zitadel"));
     cookieHelpers = vi.mocked(await import("@/lib/server/session-cookie"));
 
-    zitadel.getLoginSettings.mockResolvedValue({ allowRegister: true });
+    zitadel.getLoginSettings.mockResolvedValue({ allowRegister: true, allowExternalIdp: true });
+    zitadel.getActiveIdentityProviders.mockResolvedValue({
+      identityProviders: [{ id: "idp-from-intent" }, { id: "idp-1" }],
+    });
     zitadel.addHumanUser.mockResolvedValue({ userId: "new-user" });
     zitadel.addIDPLink.mockResolvedValue({});
     cookieHelpers.createSessionForIdpAndUpdateCookie.mockResolvedValue(undefined);

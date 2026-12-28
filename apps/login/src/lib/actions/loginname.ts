@@ -464,6 +464,10 @@ export async function sendLoginname(command: SendLoginnameCommand) {
       return { redirect: `/verify?` + params };
     }
 
+    // Eine Weiterleitung zum verknüpften IdP verriete, dass es das Konto gibt, und versperrte den Weg
+    // zum Passwort samt „Passwort zurücksetzen“. Die IdP-Buttons stehen schon auf der ersten Seite.
+    const hideIdpLink = ignoreUnknownUsernames && !!userLoginSettings?.allowLocalAuthentication;
+
     if (methods.authMethodTypes.length == 1) {
       const method = methods.authMethodTypes[0];
       switch (method) {
@@ -495,6 +499,10 @@ export async function sendLoginname(command: SendLoginnameCommand) {
           }
 
         case AuthenticationMethodType.IDP: {
+          if (hideIdpLink) {
+            return toPasswordStep();
+          }
+
           const resp = await redirectUserToIDP(userId, organization);
 
           if (resp?.error) {
@@ -527,6 +535,10 @@ export async function sendLoginname(command: SendLoginnameCommand) {
       }
 
       if (methods.authMethodTypes.includes(AuthenticationMethodType.IDP)) {
+        if (hideIdpLink) {
+          return toPasswordStep();
+        }
+
         const resp = await redirectUserToIDP(userId, organization);
         if (resp) {
           return resp;

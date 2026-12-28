@@ -63,6 +63,7 @@ vi.mock("@/lib/server/cookies", () => ({
 
 vi.mock("next-intl/server", () => ({
   getTranslations: vi.fn(() => (key: string) => key),
+  getLocale: vi.fn(),
 }));
 
 vi.mock("@/lib/server/fingerprint", () => ({
@@ -80,7 +81,6 @@ describe("processIDPCallback", () => {
   let mockListUsers: any;
   let mockCreateUser: any;
   let mockGetLoginSettings: any;
-  let mockGetOrgsByDomain: any;
   let mockGetActiveIdentityProviders: any;
   let mockGetUserByID: any;
   let mockGetDefaultOrg: any;
@@ -141,6 +141,12 @@ describe("processIDPCallback", () => {
     },
   };
 
+  const foundUser = ({ isVerified }: { isVerified: boolean }) => ({
+    userId: "found123",
+    details: { resourceOwner: "org123" },
+    type: { case: "human", value: { email: { email: "Test@example.com", isVerified } } },
+  });
+
   const defaultIdp = {
     id: "idp123",
     config: {
@@ -159,6 +165,8 @@ describe("processIDPCallback", () => {
 
     // Import mocked modules
     const { headers } = await import("next/headers");
+    const { getLocale } = await import("next-intl/server");
+    vi.mocked(getLocale).mockResolvedValue("de");
     const { getServiceConfig } = await import("@/lib/server/service-url");
     const {
       retrieveIDPIntent,
@@ -168,7 +176,6 @@ describe("processIDPCallback", () => {
       listUsers,
       createUser,
       getLoginSettings,
-      getOrgsByDomain,
       getActiveIdentityProviders,
       getUserByID,
       getDefaultOrg,
@@ -190,7 +197,6 @@ describe("processIDPCallback", () => {
     mockListUsers = vi.mocked(listUsers);
     mockCreateUser = vi.mocked(createUser);
     mockGetLoginSettings = vi.mocked(getLoginSettings);
-    mockGetOrgsByDomain = vi.mocked(getOrgsByDomain);
     mockGetActiveIdentityProviders = vi.mocked(getActiveIdentityProviders);
     mockGetUserByID = vi.mocked(getUserByID);
     mockGetDefaultOrg = vi.mocked(getDefaultOrg);
@@ -234,6 +240,7 @@ describe("processIDPCallback", () => {
     });
     mockGetLoginSettings.mockResolvedValue({
       allowExternalIdp: true,
+      allowRegister: true,
     });
     mockGetActiveIdentityProviders.mockResolvedValue({
       identityProviders: [{ id: "idp123", name: "Test IDP" }],
@@ -642,7 +649,15 @@ describe("processIDPCallback", () => {
 
       const result = await processIDPCallback({ ...linkParams, flowFingerprint: makeFlowFingerprint() });
 
-      expect(result.redirect).toBe("/idp/google/linking-failed?error=session_mismatch");
+      const url = new URL(result.redirect!, "https://login.example.com");
+      expect(url.pathname).toBe("/idp/google/linking-failed");
+      // the page needs these for the link back to where the linking started
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        error: "session_mismatch",
+        requestId: linkParams.requestId,
+        organization: linkParams.organization,
+        linkToSessionId: linkParams.sessionId,
+      });
       expect(mockRetrieveIDPIntent).not.toHaveBeenCalled();
       expect(mockAddIDPLink).not.toHaveBeenCalled();
     });
@@ -899,15 +914,7 @@ describe("processIDPCallback", () => {
     });
 
     test("should auto-link user by email and create session", async () => {
-      const foundUser = {
-        userId: "found123",
-        details: {
-          resourceOwner: "org123",
-        },
-      };
-      mockListUsers.mockResolvedValue({
-        result: [foundUser],
-      });
+      mockListUsers.mockResolvedValue({ result: [foundUser({ isVerified: true })] });
 
       const result = await processIDPCallback(defaultParams);
 
@@ -950,13 +957,166 @@ describe("processIDPCallback", () => {
 
     test("should return error redirect when auto-linking fails", async () => {
       mockListUsers.mockResolvedValue({
-        result: [{ userId: "found123" }],
+        result: [foundUser({ isVerified: true })],
       });
       mockAddIDPLink.mockRejectedValue(new Error("Linking failed"));
 
       const result = await processIDPCallback(defaultParams);
 
       expect(result.redirect).toContain("/idp/google/linking-failed");
+    });
+  });
+
+  describe("CASE 3: Auto-linking to an account with an unverified email", () => {
+    beforeEach(() => {
+      mockRetrieveIDPIntent.mockResolvedValue({ ...defaultIntent, userId: undefined });
+      mockGetIDPByID.mockResolvedValue({
+        ...defaultIdp,
+        config: {
+          options: {
+            ...defaultIdp.config.options,
+            autoLinking: AutoLinkingOption.EMAIL,
+            isLinkingAllowed: true,
+            isAutoCreation: true,
+          },
+        },
+      });
+      mockListUsers.mockResolvedValue({ result: [foundUser({ isVerified: false })] });
+    });
+
+    test("refuses an account that already has a password", async () => {
+      mockListAuthenticationMethodTypes.mockResolvedValue({ authMethodTypes: [AuthenticationMethodType.PASSWORD] });
+
+      const result = await processIDPCallback({ ...defaultParams, postErrorRedirectUrl: "/loginname" });
+
+      expect(mockAddIDPLink).not.toHaveBeenCalled();
+      expect(mockUpdateUser).not.toHaveBeenCalled();
+      expect(mockCreateUser).not.toHaveBeenCalled();
+      expect(mockCreateNewSessionFromIdpIntent).not.toHaveBeenCalled();
+      const url = new URL(result.redirect!, "https://login.example.com");
+      expect(url.pathname).toBe("/idp/google/failure");
+      expect(url.searchParams.get("error")).toBe("account_unverified");
+      expect(url.searchParams.get("organization")).toBe("org123");
+      expect(url.searchParams.get("postErrorRedirectUrl")).toBe("/loginname");
+    });
+
+    test("links an invited account without auth methods and marks its own email as verified", async () => {
+      mockListAuthenticationMethodTypes.mockResolvedValue({ authMethodTypes: [] });
+
+      const result = await processIDPCallback(defaultParams);
+
+      expect(mockUpdateUser).toHaveBeenCalledWith({
+        serviceConfig: { baseUrl: "https://api.example.com" },
+        request: {
+          userId: "found123",
+          userType: {
+            case: "human",
+            value: { email: { email: "Test@example.com", verification: { case: "isVerified", value: true } } },
+          },
+        },
+      });
+      expect(mockAddIDPLink).toHaveBeenCalledWith(expect.objectContaining({ userId: "found123" }));
+      expect(result.redirect).toBe("https://app.example.com/success");
+    });
+
+    test("does not link when the email could not be marked as verified", async () => {
+      mockListAuthenticationMethodTypes.mockResolvedValue({ authMethodTypes: [] });
+      mockUpdateUser.mockRejectedValue(new Error("permission denied"));
+
+      const result = await processIDPCallback(defaultParams);
+
+      expect(mockAddIDPLink).not.toHaveBeenCalled();
+      expect(result.redirect).toContain("/idp/google/linking-failed");
+    });
+
+    test("a username match never verifies the email", async () => {
+      mockGetIDPByID.mockResolvedValue({
+        ...defaultIdp,
+        config: {
+          options: { ...defaultIdp.config.options, autoLinking: AutoLinkingOption.USERNAME, isLinkingAllowed: true },
+        },
+      });
+      mockListAuthenticationMethodTypes.mockResolvedValue({ authMethodTypes: [] });
+
+      await processIDPCallback(defaultParams);
+
+      expect(mockUpdateUser).not.toHaveBeenCalled();
+      expect(mockAddIDPLink).toHaveBeenCalled();
+    });
+  });
+
+  describe("Organization policy", () => {
+    const creatingIdp = {
+      ...defaultIdp,
+      config: { options: { ...defaultIdp.config.options, isAutoCreation: true, isCreationAllowed: true } },
+    };
+
+    beforeEach(() => {
+      mockGetIDPByID.mockResolvedValue(creatingIdp);
+      mockCreateUser.mockResolvedValue({ id: "newuser123" });
+    });
+
+    const expectNothingHappened = () => {
+      expect(mockCreateUser).not.toHaveBeenCalled();
+      expect(mockAddIDPLink).not.toHaveBeenCalled();
+      expect(mockUpdateUser).not.toHaveBeenCalled();
+      expect(mockCreateNewSessionFromIdpIntent).not.toHaveBeenCalled();
+      expect(mockGetDefaultOrg).not.toHaveBeenCalled();
+    };
+
+    test.each([
+      ["a new person", undefined],
+      ["an already linked account", "user123"],
+    ])("rejects %s without organization instead of using the default organization", async (_name, userId) => {
+      mockRetrieveIDPIntent.mockResolvedValue({ ...defaultIntent, userId });
+
+      const result = await processIDPCallback({ ...defaultParams, organization: undefined });
+
+      expect(result.redirect).toContain("/idp/google/failure");
+      expect(result.redirect).toContain("error=no_organization_context");
+      expectNothingHappened();
+    });
+
+    test.each([
+      ["a new person", undefined],
+      ["an already linked account", "user123"],
+    ])("rejects %s when the IdP is not active in the organization from the URL", async (_name, userId) => {
+      mockRetrieveIDPIntent.mockResolvedValue({ ...defaultIntent, userId });
+      mockGetActiveIdentityProviders.mockResolvedValue({ identityProviders: [{ id: "other-idp" }] });
+
+      const result = await processIDPCallback({ ...defaultParams, organization: "tampered-org" });
+
+      expect(mockGetActiveIdentityProviders).toHaveBeenCalledWith(expect.objectContaining({ orgId: "tampered-org" }));
+      expect(result.redirect).toContain("error=validation_failed");
+      expectNothingHappened();
+    });
+
+    test("rejects an already linked account when the organization turned external IdPs off", async () => {
+      mockGetLoginSettings.mockResolvedValue({ allowExternalIdp: false, allowRegister: true });
+
+      const result = await processIDPCallback(defaultParams);
+
+      expect(result.redirect).toContain("error=validation_failed");
+      expectNothingHappened();
+    });
+
+    test("creates no account when registration is off, even if the IdP allows creation", async () => {
+      mockRetrieveIDPIntent.mockResolvedValue({ ...defaultIntent, userId: undefined });
+      mockGetLoginSettings.mockResolvedValue({ allowExternalIdp: true, allowRegister: false });
+
+      const result = await processIDPCallback(defaultParams);
+
+      expect(result.redirect).toContain("/idp/google/account-not-found");
+      expect(result.redirect).toContain("organization=org123");
+      expectNothingHappened();
+    });
+
+    test("still signs in an already linked account when registration is off", async () => {
+      mockGetLoginSettings.mockResolvedValue({ allowExternalIdp: true, allowRegister: false });
+
+      const result = await processIDPCallback(defaultParams);
+
+      expect(result.redirect).toBe("https://app.example.com/success");
     });
   });
 
@@ -980,14 +1140,7 @@ describe("processIDPCallback", () => {
 
     test("should auto-link user by username", async () => {
       mockListUsers.mockResolvedValue({
-        result: [
-          {
-            userId: "found123",
-            details: {
-              resourceOwner: "org123",
-            },
-          },
-        ],
+        result: [foundUser({ isVerified: true })],
       });
 
       const result = await processIDPCallback(defaultParams);
@@ -1035,7 +1188,7 @@ describe("processIDPCallback", () => {
           userType: expect.objectContaining({
             case: "human",
             value: expect.objectContaining({
-              profile: defaultIntent.addHumanUser.profile,
+              profile: expect.objectContaining({ givenName: "-", familyName: "-", preferredLanguage: "de" }),
               email: defaultIntent.addHumanUser.email,
             }),
           }),
@@ -1070,6 +1223,7 @@ describe("processIDPCallback", () => {
               value: {
                 profile: { givenName: "Test", familyName: "User" },
                 email: { email: "test@example.com" },
+                phone: { phone: "+491701234567" },
                 idpLinks: [{ idpId: "idp123", userId: "ext123", userName: "testuser" }],
               },
             },
@@ -1090,6 +1244,8 @@ describe("processIDPCallback", () => {
           userType: expect.objectContaining({
             case: "human",
             value: expect.objectContaining({
+              profile: expect.objectContaining({ givenName: "-", preferredLanguage: "de" }),
+              phone: undefined,
               idpLinks: [{ idpId: "idp123", userId: "ext123", userName: "testuser" }],
             }),
           }),
@@ -1098,74 +1254,6 @@ describe("processIDPCallback", () => {
       });
       expect(mockCreateNewSessionFromIdpIntent).toHaveBeenCalledWith(expect.objectContaining({ userId: "newuser123" }));
       expect(result.redirect).toBe("https://app.example.com/success");
-    });
-
-    test("should resolve organization from username domain", async () => {
-      mockRetrieveIDPIntent.mockResolvedValue({
-        ...defaultIntent,
-        userId: undefined,
-        addHumanUser: {
-          ...defaultIntent.addHumanUser,
-          username: "user@example.com",
-        },
-      });
-      mockGetOrgsByDomain.mockResolvedValue({
-        result: [{ id: "org-from-domain" }],
-      });
-      mockGetLoginSettings.mockResolvedValue({
-        allowDomainDiscovery: true,
-      });
-      mockCreateUser.mockResolvedValue({ id: "newuser123" });
-
-      await processIDPCallback({
-        ...defaultParams,
-        organization: undefined,
-      });
-
-      expect(mockGetOrgsByDomain).toHaveBeenCalledWith({
-        serviceConfig: { baseUrl: "https://api.example.com" },
-        domain: "example.com",
-      });
-      expect(mockCreateUser).toHaveBeenCalledWith({
-        serviceConfig: { baseUrl: "https://api.example.com" },
-        request: expect.objectContaining({
-          organizationId: "org-from-domain",
-        }),
-      });
-    });
-
-    test("should fallback to default organization when not resolved", async () => {
-      mockGetDefaultOrg.mockResolvedValue({ id: "default-org" });
-      mockCreateUser.mockResolvedValue({ id: "newuser123" });
-
-      await processIDPCallback({
-        ...defaultParams,
-        organization: undefined,
-      });
-
-      expect(mockGetDefaultOrg).toHaveBeenCalledWith({
-        serviceConfig: { baseUrl: "https://api.example.com" },
-      });
-      expect(mockCreateUser).toHaveBeenCalledWith({
-        serviceConfig: { baseUrl: "https://api.example.com" },
-        request: expect.objectContaining({
-          organizationId: "default-org",
-        }),
-      });
-    });
-
-    test("should return error when no organization context can be determined", async () => {
-      mockGetDefaultOrg.mockResolvedValue(null);
-
-      const result = await processIDPCallback({
-        ...defaultParams,
-        organization: undefined,
-      });
-
-      expect(mockGetDefaultOrg).toHaveBeenCalled();
-      expect(mockCreateUser).not.toHaveBeenCalled();
-      expect(result.redirect).toContain("/idp/google/failure");
-      expect(result.redirect).toContain("error=no_organization_context");
     });
 
     test("should return error redirect when user creation fails", async () => {
@@ -1209,33 +1297,6 @@ describe("processIDPCallback", () => {
       expect(mockCreateUser).toHaveBeenCalled();
       expect(result.redirect ?? "").not.toContain("complete-registration");
     });
-
-    test("should use fallback organization for auto-creation when no org provided", async () => {
-      mockRetrieveIDPIntent.mockResolvedValue({
-        ...defaultIntent,
-        userId: undefined,
-        addHumanUser: {
-          ...defaultIntent.addHumanUser,
-          profile: {
-            givenName: "",
-            familyName: "User",
-            displayName: "User",
-          },
-        },
-      });
-      mockGetDefaultOrg.mockResolvedValue({ id: "default-org" });
-      mockCreateUser.mockResolvedValue({ id: "newuser123" });
-
-      await processIDPCallback({
-        ...defaultParams,
-        organization: undefined,
-      });
-
-      expect(mockGetDefaultOrg).toHaveBeenCalled();
-      expect(mockCreateUser).toHaveBeenCalledWith(
-        expect.objectContaining({ request: expect.objectContaining({ organizationId: "default-org" }) }),
-      );
-    });
   });
 
   describe("CASE 5: Manual user creation allowed", () => {
@@ -1272,56 +1333,6 @@ describe("processIDPCallback", () => {
       // the complete-registration form must stay bound to this browser
       const params = new URLSearchParams(result.redirect!.split("?")[1]);
       expect(params.get("flowFingerprint")).toBe(defaultParams.flowFingerprint);
-    });
-
-    test("should fallback to default organization for registration", async () => {
-      mockGetDefaultOrg.mockResolvedValue({ id: "default-org" });
-
-      const result = await processIDPCallback({
-        ...defaultParams,
-        organization: undefined,
-      });
-
-      expect(mockGetDefaultOrg).toHaveBeenCalled();
-      expect(result.redirect).toContain("/idp/google/complete-registration");
-      expect(result.redirect).toContain("organization=default-org");
-    });
-
-    test("should redirect to registration failed when no organization context available", async () => {
-      mockGetDefaultOrg.mockResolvedValue(null);
-
-      const result = await processIDPCallback({
-        ...defaultParams,
-        organization: undefined,
-      });
-
-      expect(mockGetDefaultOrg).toHaveBeenCalled();
-      expect(result.redirect).toContain("/idp/google/registration-failed");
-      expect(result.redirect).toContain("id=intent123");
-    });
-
-    test("should resolve organization from domain for registration", async () => {
-      mockRetrieveIDPIntent.mockResolvedValue({
-        ...defaultIntent,
-        userId: undefined,
-        addHumanUser: {
-          ...defaultIntent.addHumanUser,
-          username: "user@example.com",
-        },
-      });
-      mockGetOrgsByDomain.mockResolvedValue({
-        result: [{ id: "org-from-domain" }],
-      });
-      mockGetLoginSettings.mockResolvedValue({
-        allowDomainDiscovery: true,
-      });
-
-      const result = await processIDPCallback({
-        ...defaultParams,
-        organization: undefined,
-      });
-
-      expect(result.redirect).toContain("organization=org-from-domain");
     });
   });
 
@@ -1383,14 +1394,7 @@ describe("processIDPCallback", () => {
         },
       });
       mockListUsers.mockResolvedValue({
-        result: [
-          {
-            userId: "found123",
-            details: {
-              resourceOwner: "org123",
-            },
-          },
-        ],
+        result: [foundUser({ isVerified: true })],
       });
 
       await processIDPCallback(defaultParams);

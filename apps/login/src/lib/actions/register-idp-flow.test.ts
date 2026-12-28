@@ -13,6 +13,7 @@ vi.mock("@/lib/server/service-url", () => ({
 vi.mock("@/lib/server/zitadel", () => ({
   addHumanUser: vi.fn(),
   addIDPLink: vi.fn(),
+  getActiveIdentityProviders: vi.fn(),
   getLoginSettings: vi.fn(),
   getUserByID: vi.fn(),
   listAuthenticationMethodTypes: vi.fn(),
@@ -63,7 +64,7 @@ describe("registerUserAndLinkToIDP", () => {
 
     const { headers } = await import("next/headers");
     const { getServiceConfig } = await import("@/lib/server/service-url");
-    const { addHumanUser, addIDPLink, getLoginSettings, listAuthenticationMethodTypes } =
+    const { addHumanUser, addIDPLink, getActiveIdentityProviders, getLoginSettings, listAuthenticationMethodTypes } =
       await import("@/lib/server/zitadel");
     const { createSessionForIdpAndUpdateCookie } = await import("@/lib/server/session-cookie");
     const { completeFlowOrGetUrl } = await import("@/lib/actions/flow");
@@ -71,7 +72,8 @@ describe("registerUserAndLinkToIDP", () => {
 
     vi.mocked(headers).mockResolvedValue({} as any);
     vi.mocked(getServiceConfig).mockReturnValue({ serviceConfig: { baseUrl: "https://api.example.com" } } as any);
-    vi.mocked(getLoginSettings).mockResolvedValue({ allowRegister: true } as any);
+    vi.mocked(getLoginSettings).mockResolvedValue({ allowRegister: true, allowExternalIdp: true } as any);
+    vi.mocked(getActiveIdentityProviders).mockResolvedValue({ identityProviders: [{ id: "idp123" }] } as any);
     vi.mocked(addHumanUser).mockResolvedValue({ userId: "user123" } as any);
     vi.mocked(addIDPLink).mockResolvedValue({} as any);
     vi.mocked(createSessionForIdpAndUpdateCookie).mockResolvedValue({
@@ -123,5 +125,20 @@ describe("registerUserAndLinkToIDP", () => {
 
     expect(addHumanUser).toHaveBeenCalled();
     expect(result).toEqual({ redirect: "https://app.example.com/success" });
+  });
+
+  test.each([
+    ["the IdP is not active in the organization", { allowRegister: true, allowExternalIdp: true }, [{ id: "other-idp" }]],
+    ["the organization turned external IdPs off", { allowRegister: true, allowExternalIdp: false }, [{ id: "idp123" }]],
+  ])("should create no user when %s", async (_name, loginSettings, identityProviders) => {
+    const { addHumanUser, addIDPLink, getActiveIdentityProviders, getLoginSettings } = await import("@/lib/server/zitadel");
+    vi.mocked(getLoginSettings).mockResolvedValue(loginSettings as any);
+    vi.mocked(getActiveIdentityProviders).mockResolvedValue({ identityProviders } as any);
+
+    const result = await registerUserAndLinkToIDP({ ...command, flowFingerprint: createIdpFlowProof("fp123") });
+
+    expect(result).toEqual({ error: "errors.couldNotLinkIDP" });
+    expect(addHumanUser).not.toHaveBeenCalled();
+    expect(addIDPLink).not.toHaveBeenCalled();
   });
 });

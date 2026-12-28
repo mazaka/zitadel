@@ -1,6 +1,8 @@
 "use server";
 
+import { checkIdpAccess, decideAutoLink } from "@/lib/asncy/idp-policy";
 import { placeholderProfile } from "@/lib/asncy/profile";
+import { ACCOUNT_UNVERIFIED_ERROR } from "@/lib/idp-errors";
 import { getSessionCookieById } from "@/lib/server/cookies";
 import { getEnrollmentAuthorizationError } from "@/lib/server/enrollment-guard";
 import { getBindingIdCookie } from "@/lib/server/fingerprint";
@@ -20,6 +22,7 @@ import {
   getOrgsByDomain,
   getSession,
   getUserByID,
+  listAuthenticationMethodTypes,
   listUsers,
   retrieveIDPIntent,
   ServiceConfig,
@@ -35,7 +38,7 @@ import {
   UpdateUserRequest,
   UpdateUserRequestSchema,
 } from "@zitadel/proto/zitadel/user/v2/user_service_pb";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { headers } from "next/headers";
 
 const logger = createLogger("idp-intent");
@@ -238,6 +241,8 @@ interface IDPHandlerContext {
     sessionId?: string;
   };
   buildRedirectParams: (additionalParams?: Record<string, string>, includeToken?: boolean) => string;
+  /** whether the organization of the flow lets people create an account themselves */
+  allowRegister: boolean;
 }
 
 type IDPHandlerResult = {
@@ -253,17 +258,17 @@ type IDPHandlerResult = {
 async function resolveUserIdFromSession({
   sessionId,
   serviceConfig,
-  provider,
+  sessionInvalidUrl,
 }: {
   sessionId: string;
   serviceConfig: ServiceConfig;
-  provider: string;
+  sessionInvalidUrl: string;
 }) {
   try {
     const sessionCookie = await getSessionCookieById({ sessionId });
     if (!sessionCookie) {
       logger.warn("Session for linking not found or invalid");
-      return { redirect: `/idp/${provider}/linking-failed?error=session_invalid` };
+      return { redirect: sessionInvalidUrl };
     }
 
     const sessionResp = await getSession({
@@ -275,7 +280,7 @@ async function resolveUserIdFromSession({
 
     if (!session?.factors?.user?.id) {
       logger.warn("Session found but no userId associated for linking");
-      return { redirect: `/idp/${provider}/linking-failed?error=session_invalid` };
+      return { redirect: sessionInvalidUrl };
     }
 
     // Explicit linking must be authorized the same way credential enrollment is. An
@@ -302,13 +307,13 @@ async function resolveUserIdFromSession({
     });
     if (enrollmentError) {
       logger.warn("Session for linking is not authorized", { enrollmentError });
-      return { redirect: `/idp/${provider}/linking-failed?error=session_invalid` };
+      return { redirect: sessionInvalidUrl };
     }
 
     return { userId: session.factors.user.id };
   } catch (error) {
     logger.warn("Error retrieving session for linking", { error });
-    return { redirect: `/idp/${provider}/linking-failed?error=session_invalid` };
+    return { redirect: sessionInvalidUrl };
   }
 }
 
@@ -321,14 +326,15 @@ async function handleExplicitLinking(ctx: IDPHandlerContext): Promise<IDPHandler
     // Intent should not have a userId if it is a linking intent
     // 1. The flowFingerprint checked at the entry of processIDPCallback is bound to this sessionId and browser
     // 2. Retrieve Session & Resolve User
+    const sessionInvalidUrl = `/idp/${provider}/linking-failed?${buildRedirectParams({ error: "session_invalid" })}`;
     const { userId: resolvedUserId, redirect: sessionRedirect } = await resolveUserIdFromSession({
       sessionId,
       serviceConfig,
-      provider,
+      sessionInvalidUrl,
     });
 
     if (sessionRedirect || !resolvedUserId) {
-      return { redirect: sessionRedirect || `/idp/${provider}/linking-failed?error=session_invalid` };
+      return { redirect: sessionRedirect || sessionInvalidUrl };
     }
 
     logger.debug("Resolved userId from session link", { userId: resolvedUserId });
@@ -534,6 +540,33 @@ async function handleAutoLinking(ctx: IDPHandlerContext): Promise<IDPHandlerResu
           return { redirect: `/idp/${provider}/linking-failed?${params}&error=validation_failed` };
         }
 
+        const human = foundUser.type?.case === "human" ? foundUser.type.value : undefined;
+        const { authMethodTypes } = await listAuthenticationMethodTypes({ serviceConfig, userId: foundUser.userId });
+        const decision = decideAutoLink({
+          emailVerified: !!human?.email?.isVerified,
+          hasAuthMethods: authMethodTypes.length > 0,
+        });
+
+        if (decision === "refuse_unverified") {
+          logger.warn("Auto-linking refused: the existing account has an unverified email");
+          const params = buildRedirectParams({ error: ACCOUNT_UNVERIFIED_ERROR });
+          return { redirect: `/idp/${provider}/failure?${params}` };
+        }
+
+        // Only a match on an email the IdP verified proves that it belongs to this person.
+        if (decision === "link_and_verify" && options.autoLinking === AutoLinkingOption.EMAIL && human?.email?.email) {
+          await updateUser({
+            serviceConfig,
+            request: create(UpdateUserRequestSchema, {
+              userId: foundUser.userId,
+              userType: {
+                case: "human",
+                value: { email: { email: human.email.email, verification: { case: "isVerified", value: true } } },
+              },
+            }),
+          });
+        }
+
         await addIDPLink({
           serviceConfig,
           idp: {
@@ -599,7 +632,7 @@ async function handleAutoCreation(ctx: IDPHandlerContext): Promise<IDPHandlerRes
   const createUserData = resolveCreateUser(intent);
   const { organization, provider } = ctx.params;
 
-  if (options?.isAutoCreation && createUserData) {
+  if (options?.isAutoCreation && ctx.allowRegister && createUserData) {
     const orgToRegisterOn = await resolveOrganizationForUser({
       organization,
       createUserData,
@@ -642,6 +675,13 @@ async function handleAutoCreation(ctx: IDPHandlerContext): Promise<IDPHandlerRes
       logger.error("Could not build create user request from intent");
       const params = buildRedirectParams();
       return { redirect: `/idp/${provider}/failure?${params}&error=user_creation_failed` };
+    }
+
+    // Without the scope "profile" no IdP sends a language, and mails would go out in English.
+    if (createUserRequest.userType.case === "human") {
+      createUserRequest.userType.value.profile = placeholderProfile({ preferredLanguage: await getLocale() });
+      // Accounts carry only the email; the core would also text a code to an unverified number.
+      createUserRequest.userType.value.phone = undefined;
     }
 
     try {
@@ -698,7 +738,7 @@ async function handleManualCreation(ctx: IDPHandlerContext): Promise<IDPHandlerR
   const createUserData = resolveCreateUser(intent);
   const { organization, provider } = ctx.params;
 
-  if (options?.isCreationAllowed && createUserData) {
+  if (options?.isCreationAllowed && ctx.allowRegister && createUserData) {
     const orgToRegisterOn = await resolveOrganizationForUser({
       organization,
       createUserData,
@@ -783,6 +823,7 @@ export async function processIDPCallback({
   if (requestId) errorParams.set("requestId", requestId);
   if (organization) errorParams.set("organization", organization);
   if (postErrorRedirectUrl) errorParams.set("postErrorRedirectUrl", postErrorRedirectUrl);
+  if (sessionId) errorParams.set("linkToSessionId", sessionId);
 
   // Validate required parameters
   if (!provider || !id || !token) {
@@ -795,7 +836,8 @@ export async function processIDPCallback({
   if (!isIdpFlowProofValid(flowFingerprint, bindingIdCookie?.value, sessionId)) {
     logger.warn("IDP flow fingerprint missing or mismatch");
     if (sessionId) {
-      return { redirect: `/idp/${provider}/linking-failed?error=session_mismatch` };
+      errorParams.set("error", "session_mismatch");
+      return { redirect: `/idp/${provider}/linking-failed?${errorParams.toString()}` };
     }
     errorParams.set("error", "flow_mismatch");
     return { redirect: `/idp/${provider}/failure?${errorParams.toString()}` };
@@ -824,6 +866,18 @@ export async function processIDPCallback({
     }
 
     const options = idp?.config?.options;
+
+    // Explicit linking checks the IdP against the organization of the signed-in user instead.
+    let allowRegister = false;
+    if (!sessionId) {
+      const access = await checkIdpAccess({ serviceConfig, organization, idpId: idpInformation.idpId });
+      if (!access.allowed) {
+        logger.warn("IDP flow rejected by the organization's settings", { reason: access.error });
+        errorParams.set("error", access.error);
+        return { redirect: `/idp/${provider}/failure?${errorParams.toString()}` };
+      }
+      allowRegister = access.allowRegister;
+    }
 
     // Build base redirect params
     const buildRedirectParams = (additionalParams?: Record<string, string>, includeToken: boolean = false) => {
@@ -862,6 +916,7 @@ export async function processIDPCallback({
         sessionId,
       },
       buildRedirectParams,
+      allowRegister,
     };
 
     const handlers = [

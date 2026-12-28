@@ -1,6 +1,7 @@
 "use server";
 
 import { completeFlowOrGetUrl } from "@/lib/actions/flow";
+import { checkIdpAccess } from "@/lib/asncy/idp-policy";
 import { getBindingIdCookie } from "@/lib/server/fingerprint";
 import { isIdpFlowProofValid } from "@/lib/server/idp-flow-proof";
 import { createLogger } from "@/lib/server/logger";
@@ -239,6 +240,16 @@ export async function registerUserAndLinkToIDP(
   const idpInformation = intent?.idpInformation;
 
   if (!idpInformation?.idpId || !idpInformation.userId) {
+    return { error: t("errors.couldNotLinkIDP") };
+  }
+
+  const access = await checkIdpAccess({
+    serviceConfig,
+    organization: command.organization,
+    idpId: idpInformation.idpId,
+  });
+  if (!access.allowed) {
+    logger.warn("registerUserAndLinkToIDP: IDP not active in this organization", { reason: access.error });
     return { error: t("errors.couldNotLinkIDP") };
   }
 

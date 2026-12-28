@@ -1,9 +1,11 @@
+import { Button } from "@/components/button";
 import { DynamicTheme } from "@/components/dynamic-theme";
 import { Translated } from "@/components/translated";
-import { isKnownIdpError } from "@/lib/idp-errors";
+import { buildPostErrorBackUrl } from "@/lib/client-utils";
 import { getServiceConfig } from "@/lib/server/service-url";
 import { getBrandingSettings } from "@/lib/server/zitadel";
 import { headers } from "next/headers";
+import Link from "next/link";
 
 /**
  * Linking failed page - shown when IDP linking fails
@@ -13,7 +15,8 @@ export default async function LinkingFailedPage(props: {
   params: Promise<{ provider: string }>;
 }) {
   const searchParams = await props.searchParams;
-  const { organization, error } = searchParams;
+  const { organization } = searchParams;
+  const backUrl = buildPostErrorBackUrl(searchParams);
 
   const _headers = await headers();
   const { serviceConfig } = getServiceConfig(_headers);
@@ -29,8 +32,15 @@ export default async function LinkingFailedPage(props: {
         <p className="ztdl-p text-center">
           <Translated i18nKey="errors.linkingFailed" namespace="idp" />
         </p>
-        {isKnownIdpError(error) && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
       </div>
+
+      {backUrl && (
+        <Link href={backUrl}>
+          <Button className="mt-4 w-full">
+            <Translated i18nKey="back" namespace="common" />
+          </Button>
+        </Link>
+      )}
     </DynamicTheme>
   );
 }

@@ -1,3 +1,4 @@
+import { Translated } from "@/components/translated";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { isValidElement, ReactNode } from "react";
@@ -31,6 +32,13 @@ function findLinks(node: ReactNode): { href: string }[] {
   return [...(node.type === Link ? [node.props] : []), ...findLinks(node.props.children)];
 }
 
+function findKeys(node: ReactNode): string[] {
+  if (Array.isArray(node)) return node.flatMap(findKeys);
+  if (!isValidElement<{ children?: ReactNode; i18nKey: string; namespace: string }>(node)) return [];
+  const own = node.type === Translated ? [`${node.props.namespace}.${node.props.i18nKey}`] : [];
+  return [...own, ...findKeys(node.props.children)];
+}
+
 const render = (searchParams: Record<string, string>) =>
   Page({ searchParams: Promise.resolve(searchParams), params: Promise.resolve({ provider: "oidc" }) });
 
@@ -61,6 +69,17 @@ describe("idp failure page", () => {
     );
     expect(redirect).not.toHaveBeenCalled();
     expect(links.map((l) => l.href)).toEqual(["/loginname?organization=org1"]);
+  });
+
+  test.each([
+    ["account_unverified", "asncy.idp.accountUnverified", "idp.loginError.description"],
+    ["validation_failed", "idp.loginError.description", "asncy.idp.accountUnverified"],
+    ["Your account is locked, call 555", "idp.loginError.description", "asncy.idp.accountUnverified"],
+  ])("%s shows a translated message and never the code itself", async (error, shown, hidden) => {
+    const page = await render({ error });
+    expect(findKeys(page)).toContain(shown);
+    expect(findKeys(page)).not.toContain(hidden);
+    expect(JSON.stringify(page, (key, value) => (key === "_owner" ? undefined : value))).not.toContain(error);
   });
 
   test("no back link without postErrorRedirectUrl", async () => {

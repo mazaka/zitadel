@@ -6,6 +6,9 @@
       "privacy": "Privacy policy",
       "tos": "Terms of service",
       "source": "Source code"
+    },
+    "idp": {
+      "accountUnverified": "An account with this email address already exists, but the address has not been confirmed yet. Go back, enter this address and choose “Reset Password”. Once you have set a new password, you can also sign in this way."
     }
   }
 }

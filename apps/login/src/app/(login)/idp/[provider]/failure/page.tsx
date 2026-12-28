@@ -5,7 +5,7 @@ import { DynamicTheme } from "@/components/dynamic-theme";
 import { Translated } from "@/components/translated";
 import { UserAvatar } from "@/components/user-avatar";
 import { buildPostErrorBackUrl } from "@/lib/client-utils";
-import { isKnownIdpError, isProviderCancel } from "@/lib/idp-errors";
+import { ACCOUNT_UNVERIFIED_ERROR, isProviderCancel } from "@/lib/idp-errors";
 import { getServiceConfig } from "@/lib/server/service-url";
 import { getBrandingSettings, getLoginSettings, getUserByID, listAuthenticationMethodTypes } from "@/lib/server/zitadel";
 import { HumanUser, User } from "@zitadel/proto/zitadel/user/v2/user_pb";
@@ -77,9 +77,12 @@ export default async function Page(props: {
 
       <div className="w-full">
         <Alert type={AlertType.ALERT}>
-          <Translated i18nKey="loginError.description" namespace="idp" />
+          {error === ACCOUNT_UNVERIFIED_ERROR ? (
+            <Translated i18nKey="idp.accountUnverified" namespace="asncy" />
+          ) : (
+            <Translated i18nKey="loginError.description" namespace="idp" />
+          )}
         </Alert>
-        {isKnownIdpError(error) && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
 
         {userId && authMethods.length && (
           <>
