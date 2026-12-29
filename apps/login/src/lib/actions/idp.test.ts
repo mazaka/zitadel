@@ -13,6 +13,10 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 
+vi.mock("next-intl/server", () => ({
+  getTranslations: vi.fn(async () => (key: string) => key),
+}));
+
 vi.mock("@/lib/server/cookies", () => ({
   getSessionCookieById: vi.fn(),
 }));
@@ -339,6 +343,16 @@ describe("redirectToIdp", () => {
       const result = await redirectToIdp(undefined, formData);
 
       expect(result).toEqual({ error: "Could not start IDP flow" });
+    });
+
+    test("should answer with a message when the provider is unreachable", async () => {
+      mockStartIdentityProviderFlow.mockRejectedValue(new Error("dial tcp: connection refused"));
+
+      const formData = new FormData();
+      formData.append("id", "idp123");
+      formData.append("provider", "google");
+
+      expect(await redirectToIdp(undefined, formData)).toEqual({ error: "loginError.description" });
     });
 
     test("should redirect when IDP flow returns a valid URL", async () => {

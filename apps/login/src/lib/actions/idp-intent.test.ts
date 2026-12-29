@@ -385,7 +385,8 @@ describe("processIDPCallback", () => {
       const result = await processIDPCallback(defaultParams);
 
       expect(result.redirect).toContain("/idp/google/failure");
-      expect(result.redirect).toContain("error=Network+error");
+      expect(result.redirect).toContain("error=processing_failed");
+      expect(result.redirect).not.toContain("Network");
       expect(result.redirect).toContain("requestId=req123");
     });
   });

@@ -3,10 +3,14 @@
 import { getSessionCookieById } from "@/lib/server/cookies";
 import { addIdpFlowProof } from "@/lib/server/fingerprint";
 import { getPublicHostWithProtocol } from "@/lib/server/host";
+import { createLogger } from "@/lib/server/logger";
 import { getServiceConfig } from "@/lib/server/service-url";
 import { ServiceConfig, startIdentityProviderFlow, startLDAPIdentityProviderFlow } from "@/lib/server/zitadel";
+import { getTranslations } from "next-intl/server";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+
+const logger = createLogger("idp");
 
 export type RedirectToIdpState =
   { error?: string | null; samlData?: { url: string; fields: Record<string, string> } } | undefined;
@@ -53,10 +57,15 @@ export async function redirectToIdp(prevState: RedirectToIdpState, formData: For
     successUrl: `/idp/${provider}/process?` + params.toString(),
     failureUrl: `/idp/${provider}/failure?` + params.toString(),
     loginHint: loginHint || undefined,
+  }).catch((error) => {
+    // e.g. the provider is unreachable; thrown, it would replace the whole page with a technical error
+    logger.error("Could not start IDP flow", { error, idpId });
+    return undefined;
   });
 
   if (!response) {
-    return { error: "Could not start IDP flow" };
+    const t = await getTranslations("idp");
+    return { error: t("loginError.description") };
   }
 
   if (response && "error" in response && response?.error) {

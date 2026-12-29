@@ -1,5 +1,6 @@
 "use server";
 
+import { needsEmailVerification } from "@/lib/asncy/email-policy";
 import { idpTypeToIdentityProviderType, idpTypeToSlug } from "@/lib/idp";
 import { isAllowedLoginName } from "@/lib/server/auth-utils";
 import { addIdpFlowProof } from "@/lib/server/fingerprint";
@@ -465,8 +466,18 @@ export async function sendLoginname(command: SendLoginnameCommand) {
     }
 
     // Eine Weiterleitung zum verknüpften IdP verriete, dass es das Konto gibt, und versperrte den Weg
-    // zum Passwort samt „Passwort zurücksetzen“. Die IdP-Buttons stehen schon auf der ersten Seite.
+    // zum Passwort samt „Passwort zurücksetzen“. Die IdP-Buttons stehen auch auf der Passwortseite.
     const hideIdpLink = ignoreUnknownUsernames && !!userLoginSettings?.allowLocalAuthentication;
+
+    // Nur der Passwortschritt bietet „Passwort zurücksetzen“, den Weg zu einem Konto, dessen Adresse noch
+    // niemand bestätigt hat und das deshalb keine Verknüpfung annimmt.
+    if (
+      needsEmailVerification(user) &&
+      userLoginSettings?.allowLocalAuthentication &&
+      methods.authMethodTypes.includes(AuthenticationMethodType.PASSKEY)
+    ) {
+      return toPasswordStep();
+    }
 
     if (methods.authMethodTypes.length == 1) {
       const method = methods.authMethodTypes[0];

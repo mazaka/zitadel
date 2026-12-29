@@ -1,4 +1,5 @@
 import { Translated } from "@/components/translated";
+import { getUserByID } from "@/lib/server/zitadel";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { isValidElement, ReactNode } from "react";
@@ -7,9 +8,7 @@ import Page from "./page";
 
 vi.mock("@/lib/server/zitadel", () => ({
   getBrandingSettings: vi.fn(async () => ({})),
-  getLoginSettings: vi.fn(async () => ({})),
-  getUserByID: vi.fn(async () => undefined),
-  listAuthenticationMethodTypes: vi.fn(async () => ({ authMethodTypes: [] })),
+  getUserByID: vi.fn(async () => ({ user: { preferredLoginName: "someone@example.com" } })),
 }));
 
 vi.mock("@/lib/server/service-url", () => ({
@@ -53,7 +52,7 @@ describe("idp failure page", () => {
       await expect(
         render({ error, postErrorRedirectUrl: "/loginname", organization: "org1", requestId: "oidc_V2_1" }),
       ).rejects.toThrow("NEXT_REDIRECT");
-      expect(redirect).toHaveBeenCalledWith("/loginname?requestId=oidc_V2_1&organization=org1");
+      expect(redirect).toHaveBeenCalledWith("/loginname?requestId=oidc_V2_1&organization=org1&notice=idp_cancelled");
     },
   );
 
@@ -80,6 +79,14 @@ describe("idp failure page", () => {
     expect(findKeys(page)).toContain(shown);
     expect(findKeys(page)).not.toContain(hidden);
     expect(JSON.stringify(page, (key, value) => (key === "_owner" ? undefined : value))).not.toContain(error);
+  });
+
+  test("a userId in the URL reveals nothing about that user", async () => {
+    const page = await render({ error: "server_error", userId: "user-of-someone-else" });
+    expect(getUserByID).not.toHaveBeenCalled();
+    expect(JSON.stringify(page, (key, value) => (key === "_owner" ? undefined : value))).not.toContain(
+      "someone@example.com",
+    );
   });
 
   test("no back link without postErrorRedirectUrl", async () => {

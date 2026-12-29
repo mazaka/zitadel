@@ -24,7 +24,8 @@ type Props = {
 };
 
 // A started registration: the passkey to verify and the options for navigator.credentials.create.
-type Registration = { passkeyId: string; options: CredentialCreationOptions };
+// The proof only exists for a registration authorized by an emailed code.
+type Registration = { passkeyId: string; options: CredentialCreationOptions; registrationProof?: string };
 
 // The registrations started with an emailed code, by user and code ID. The server uses up the
 // code when a registration starts, before the passkey prompt, so a second registration with the
@@ -92,7 +93,7 @@ export function RegisterPasskey({
         return false;
       }
 
-      return submitVerification(registration.passkeyId, credential, isCurrent, report);
+      return submitVerification(registration, credential, isCurrent, report);
     },
     { autoStart: false },
   );
@@ -178,7 +179,7 @@ export function RegisterPasskey({
       return { error: t("set.errors.couldNotRegister") };
     }
 
-    return { passkeyId: resp.passkeyId, options };
+    return { passkeyId: resp.passkeyId, options, registrationProof: resp.registrationProof };
   }
 
   async function createCredential(
@@ -237,7 +238,7 @@ export function RegisterPasskey({
 
   // Returns true when the page is navigating away to the sign-in.
   async function submitVerification(
-    passkeyId: string,
+    { passkeyId, registrationProof }: Registration,
     publicKeyCredential: Record<string, unknown>,
     isCurrent: () => boolean,
     report: ReportError,
@@ -250,6 +251,7 @@ export function RegisterPasskey({
         publicKeyCredential,
         sessionId: useCode ? undefined : sessionId,
         userId,
+        registrationProof,
       });
     } catch {
       report(t("set.errors.couldNotVerify"));

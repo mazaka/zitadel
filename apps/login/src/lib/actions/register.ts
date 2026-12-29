@@ -12,6 +12,7 @@ import { checkEmailVerification, checkMFAFactors } from "@/lib/server/verify-hel
 import {
   addHumanUser,
   addIDPLink,
+  getIDPByID,
   getLoginSettings,
   getUserByID,
   listAuthenticationMethodTypes,
@@ -129,6 +130,29 @@ export async function registerUser(
     return { error: t("errors.couldNotCreateSession") };
   }
 
+  const userResponse = await getUserByID({ serviceConfig, userId: session.factors.user.id }).catch((error) => {
+    logger.error("Failed to get user after session creation", { error });
+    return null;
+  });
+
+  if (!userResponse?.user) {
+    return { error: t("errors.userNotFound") };
+  }
+
+  const humanUser = userResponse.user.type.case === "human" ? userResponse.user.type.value : undefined;
+
+  // Without a password, the verification continues with the choice of a sign-in method.
+  const emailVerificationCheck = await checkEmailVerification(
+    session,
+    humanUser,
+    session.factors.user.organizationId,
+    command.requestId,
+  );
+
+  if (emailVerificationCheck?.redirect) {
+    return emailVerificationCheck;
+  }
+
   if (!command.password) {
     const params = new URLSearchParams({
       loginName: session.factors.user.loginName,
@@ -139,48 +163,25 @@ export async function registerUser(
       params.append("requestId", command.requestId);
     }
 
-    // Set verification cookie for users registering with passkey (no password)
-    // This allows them to proceed with passkey registration without additional verification
+    // Without EMAIL_VERIFICATION nobody confirms the address, so the passkey setup needs this proof instead.
     await setUserVerificationCheckCookie(session.factors.user.id);
 
     return { redirect: "/passkey/set?" + params };
-  } else {
-    const userResponse = await getUserByID({ serviceConfig, userId: session?.factors?.user?.id }).catch((error) => {
-      logger.error("Failed to get user after session creation", { error });
-      return null;
-    });
-
-    if (!userResponse?.user) {
-      return { error: t("errors.userNotFound") };
-    }
-
-    const humanUser = userResponse.user.type.case === "human" ? userResponse.user.type.value : undefined;
-
-    const emailVerificationCheck = await checkEmailVerification(
-      session,
-      humanUser,
-      session.factors.user.organizationId,
-      command.requestId,
-    );
-
-    if (emailVerificationCheck?.redirect) {
-      return emailVerificationCheck;
-    }
-
-    return completeFlowOrGetUrl(
-      command.requestId && session.id
-        ? {
-            sessionId: session.id,
-            requestId: command.requestId,
-            organization: session.factors.user.organizationId,
-          }
-        : {
-            loginName: session.factors.user.loginName,
-            organization: session.factors.user.organizationId,
-          },
-      loginSettings?.defaultRedirectUri,
-    );
   }
+
+  return completeFlowOrGetUrl(
+    command.requestId && session.id
+      ? {
+          sessionId: session.id,
+          requestId: command.requestId,
+          organization: session.factors.user.organizationId,
+        }
+      : {
+          loginName: session.factors.user.loginName,
+          organization: session.factors.user.organizationId,
+        },
+    loginSettings?.defaultRedirectUri,
+  );
 }
 
 type RegisterUserAndLinkToIDPommand = {
@@ -253,6 +254,12 @@ export async function registerUserAndLinkToIDP(
     return { error: t("errors.couldNotLinkIDP") };
   }
 
+  const idp = await getIDPByID({ serviceConfig, id: idpInformation.idpId });
+  if (!idp?.config?.options?.isCreationAllowed) {
+    logger.warn("registerUserAndLinkToIDP: IDP does not allow creating accounts with a typed email");
+    return { error: t("errors.registerNotAllowed") };
+  }
+
   const addUserResponse = await addHumanUser({
     serviceConfig,
     email: command.email,
@@ -284,23 +291,20 @@ export async function registerUserAndLinkToIDP(
     return { error: t("errors.couldNotCreateSession") };
   }
 
-  // const userResponse = await getUserByID({
-  //   serviceConfig.baseUrl,
-  //   userId: session?.factors?.user?.id,
-  // });
+  const userResponse = await getUserByID({ serviceConfig, userId: addUserResponse.userId });
+  const humanUser = userResponse.user?.type.case === "human" ? userResponse.user.type.value : undefined;
 
-  // if (!userResponse.user) {
-  //   return { error: "User not found in the system" };
-  // }
+  // The email was typed, not confirmed by the IdP.
+  const emailVerificationCheck = await checkEmailVerification(
+    session,
+    humanUser,
+    session.factors.user.organizationId,
+    command.requestId,
+  );
 
-  // const humanUser = userResponse.user.type.case === "human" ? userResponse.user.type.value : undefined;
-
-  // check to see if user was verified
-  // const emailVerificationCheck = checkEmailVerification(session, humanUser, command.organization, command.requestId);
-
-  // if (emailVerificationCheck?.redirect) {
-  //   return emailVerificationCheck;
-  // }
+  if (emailVerificationCheck?.redirect) {
+    return emailVerificationCheck;
+  }
 
   // check if user has MFA methods
   let authMethods;

@@ -1,15 +1,11 @@
 import { Alert, AlertType } from "@/components/alert";
 import { Button } from "@/components/button";
-import { ChooseAuthenticatorToLogin } from "@/components/choose-authenticator-to-login";
 import { DynamicTheme } from "@/components/dynamic-theme";
 import { Translated } from "@/components/translated";
-import { UserAvatar } from "@/components/user-avatar";
 import { buildPostErrorBackUrl } from "@/lib/client-utils";
-import { ACCOUNT_UNVERIFIED_ERROR, isProviderCancel } from "@/lib/idp-errors";
+import { ACCOUNT_UNVERIFIED_ERROR, IDP_CANCELLED_NOTICE, isProviderCancel } from "@/lib/idp-errors";
 import { getServiceConfig } from "@/lib/server/service-url";
-import { getBrandingSettings, getLoginSettings, getUserByID, listAuthenticationMethodTypes } from "@/lib/server/zitadel";
-import { HumanUser, User } from "@zitadel/proto/zitadel/user/v2/user_pb";
-import { AuthenticationMethodType } from "@zitadel/proto/zitadel/user/v2/user_service_pb";
+import { getBrandingSettings } from "@/lib/server/zitadel";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -20,52 +16,20 @@ export default async function Page(props: {
 }) {
   const searchParams = await props.searchParams;
 
-  const { organization, userId, error } = searchParams;
+  // A `userId` in the URL proves nothing, so the page shows nothing about that user.
+  const { organization, error } = searchParams;
 
   const backUrl = buildPostErrorBackUrl(searchParams);
 
   // a cancel at the provider is not an error: back to the login, keeping the app sign-in (requestId)
   if (backUrl && isProviderCancel(error)) {
-    redirect(backUrl);
+    redirect(`${backUrl}${backUrl.includes("?") ? "&" : "?"}notice=${IDP_CANCELLED_NOTICE}`);
   }
 
   const _headers = await headers();
   const { serviceConfig } = getServiceConfig(_headers);
 
   const branding = await getBrandingSettings({ serviceConfig, organization });
-
-  const loginSettings = await getLoginSettings({ serviceConfig, organization });
-
-  let authMethods: AuthenticationMethodType[] = [];
-  let user: User | undefined = undefined;
-  let human: HumanUser | undefined = undefined;
-
-  const params = new URLSearchParams({});
-  if (organization) {
-    params.set("organization", organization);
-  }
-  if (userId) {
-    params.set("userId", userId);
-  }
-
-  if (userId) {
-    const userResponse = await getUserByID({ serviceConfig, userId });
-    if (userResponse) {
-      user = userResponse.user;
-      if (user?.type.case === "human") {
-        human = user.type.value as HumanUser;
-      }
-
-      if (user?.preferredLoginName) {
-        params.set("loginName", user.preferredLoginName);
-      }
-    }
-
-    const authMethodsResponse = await listAuthenticationMethodTypes({ serviceConfig, userId });
-    if (authMethodsResponse.authMethodTypes) {
-      authMethods = authMethodsResponse.authMethodTypes;
-    }
-  }
 
   return (
     <DynamicTheme branding={branding}>
@@ -83,24 +47,6 @@ export default async function Page(props: {
             <Translated i18nKey="loginError.description" namespace="idp" />
           )}
         </Alert>
-
-        {userId && authMethods.length && (
-          <>
-            {user && human && (
-              <UserAvatar
-                loginName={user.preferredLoginName}
-                displayName={human?.profile?.displayName}
-                showDropdown={false}
-              />
-            )}
-
-            <ChooseAuthenticatorToLogin
-              authMethods={authMethods}
-              loginSettings={loginSettings}
-              params={params}
-            ></ChooseAuthenticatorToLogin>
-          </>
-        )}
 
         {backUrl && (
           <Link href={backUrl}>

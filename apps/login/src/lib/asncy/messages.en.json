@@ -8,7 +8,8 @@
       "source": "Source code"
     },
     "idp": {
-      "accountUnverified": "An account with this email address already exists, but the address has not been confirmed yet. Go back, enter this address and choose “Reset Password”. Once you have set a new password, you can also sign in this way."
+      "accountUnverified": "An account with this email address already exists, but the address has not been confirmed yet. Go back, enter this address and choose “Reset Password”. Once you have set a new password and confirmed the address with the code from our second email, you can also sign in this way.",
+      "cancelled": "You cancelled the sign-in. Try again or choose another way to sign in."
     }
   }
 }

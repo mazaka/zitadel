@@ -6,6 +6,7 @@ import { getSessionCookieById } from "@/lib/server/cookies";
 import { getSetupAuthorizationError } from "@/lib/server/enrollment-guard";
 import { getPublicHost } from "@/lib/server/host";
 import { createLogger } from "@/lib/server/logger";
+import { createPasskeyRegistrationProof, isPasskeyRegistrationProofValid } from "@/lib/server/passkey-registration-proof";
 import { getServiceConfig } from "@/lib/server/service-url";
 import { createSessionAndUpdateCookie } from "@/lib/server/session-cookie";
 import { checkEmailVerification } from "@/lib/server/verify-helper";
@@ -37,6 +38,8 @@ type VerifyPasskeyCommand = {
   publicKeyCredential: any;
   sessionId?: string;
   userId?: string;
+  /** from registerPasskeyLink, required without a sessionId */
+  registrationProof?: string;
 };
 
 type RegisterPasskeyCommand = {
@@ -48,7 +51,7 @@ type RegisterPasskeyCommand = {
 
 export async function registerPasskeyLink(
   command: RegisterPasskeyCommand,
-): Promise<RegisterPasskeyResponse | { error: string }> {
+): Promise<(RegisterPasskeyResponse & { registrationProof?: string }) | { error: string }> {
   if (!command.sessionId && !command.userId) {
     return { error: "Either sessionId or userId must be provided" };
   }
@@ -154,7 +157,18 @@ export async function registerPasskeyLink(
   }
 
   try {
-    return await registerPasskey({ serviceConfig, userId: currentUserId, code: registerCode, domain: hostname });
+    const registration = await registerPasskey({
+      serviceConfig,
+      userId: currentUserId,
+      code: registerCode,
+      domain: hostname,
+    });
+    if (command.sessionId) {
+      return registration;
+    }
+
+    const registrationProof = await createPasskeyRegistrationProof(currentUserId, registration.passkeyId);
+    return { ...registration, registrationProof };
   } catch (error) {
     // With an emailed code, InvalidArgument means the code is wrong, used already or expired:
     // the server uses up the code when a registration starts.
@@ -208,7 +222,7 @@ export async function verifyPasskeyRegistration(command: VerifyPasskeyCommand) {
 
     // Same check as registerPasskeyLink: completing the registration must not be possible from a
     // session that may not add a passkey. The userId flow below is the emailed code flow, where
-    // the code already authorized the registration that is being completed.
+    // the proof shows that the code authorized the registration that is being completed.
     const setupError = await getSetupAuthorizationError({
       serviceConfig,
       session: session.session!,
@@ -224,6 +238,12 @@ export async function verifyPasskeyRegistration(command: VerifyPasskeyCommand) {
   } else {
     // UserId-based flow
     currentUserId = command.userId!;
+
+    if (!(await isPasskeyRegistrationProofValid(command.registrationProof, currentUserId, command.passkeyId))) {
+      logger.warn("Passkey registration proof missing or mismatch");
+      const t = await getTranslations("passkey");
+      return { error: t("set.errors.linkInvalid") };
+    }
 
     // Verify user exists
     const userResponse = await getUserByID({ serviceConfig, userId: currentUserId });

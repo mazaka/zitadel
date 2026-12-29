@@ -1,14 +1,16 @@
 import "server-only";
 
+import { needsEmailVerification } from "@/lib/asncy/email-policy";
 import { createLogger } from "@/lib/server/logger";
 import { hasVerifiedPrimaryFactor, hasVerifiedSecondFactor, SECOND_FACTOR_METHODS } from "@/lib/server/session";
 import { checkUserVerification } from "@/lib/server/verify-helper";
-import { getLoginSettings, listAuthenticationMethodTypes, ServiceConfig } from "@/lib/server/zitadel";
+import { getLoginSettings, getUserByID, listAuthenticationMethodTypes, ServiceConfig } from "@/lib/server/zitadel";
 import { Session } from "@zitadel/proto/zitadel/session/v2/session_pb";
 import { PasskeysType, SecondFactorType } from "@zitadel/proto/zitadel/settings/v2/login_settings_pb";
 
 const logger = createLogger("enrollment-guard");
 
+export const EMAIL_NOT_VERIFIED_ERROR = "You have to verify your email first";
 export const SECOND_FACTOR_REQUIRED_ERROR = "You have to verify your second factor first";
 export const PASSKEYS_NOT_ALLOWED_ERROR = "Passkeys are not allowed";
 export const SECOND_FACTOR_NOT_ALLOWED_ERROR = "This second factor is not allowed";
@@ -17,7 +19,8 @@ export const SECOND_FACTOR_NOT_ALLOWED_ERROR = "This second factor is not allowe
  * Central authorization gate for credential-enrollment entry points.
  *
  * Returns `null` when enrollment is allowed, or an error message string explaining why it
- * is not. Enrollment is allowed when EITHER:
+ * is not. With EMAIL_VERIFICATION, the email of the user must be verified in every case. Beyond that,
+ * enrollment is allowed when EITHER:
  *  - the session proves authentication (a verified primary factor, not expired) AND, if the
  *    user already has a second factor configured, the session has also verified one of those
  *    (or was authenticated with a user-verified passkey). Without the second part, a session
@@ -42,6 +45,11 @@ export async function getEnrollmentAuthorizationError({
   session: Partial<Session>;
   userId: string;
 }): Promise<string | null> {
+  const { user } = await getUserByID({ serviceConfig, userId });
+  if (needsEmailVerification(user)) {
+    return EMAIL_NOT_VERIFIED_ERROR;
+  }
+
   if (hasVerifiedPrimaryFactor(session).valid) {
     // A user-verified passkey is multi-factor on its own.
     if (session.factors?.webAuthN?.verifiedAt && session.factors.webAuthN.userVerified) {
@@ -136,7 +144,7 @@ export async function getSetupAuthorizationError({
 /**
  * Maps an error of `getSetupAuthorizationError` to a key of the `error` translations, so that
  * the setup pages can show a translated message. Any other reason (no or an expired
- * authentication, settings not loadable) asks the user to sign in again.
+ * authentication, an unverified email, settings not loadable) asks the user to sign in again.
  */
 export function setupErrorTranslationKey(
   error: string,

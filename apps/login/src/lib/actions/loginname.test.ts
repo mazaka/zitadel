@@ -611,6 +611,37 @@ describe("sendLoginname", () => {
 
         expect((result as any).redirect).toMatch(/^\/passkey\?/);
       });
+
+      describe("with EMAIL_VERIFICATION", () => {
+        beforeEach(() => {
+          vi.stubEnv("EMAIL_VERIFICATION", "true");
+          mockGetLoginSettings.mockResolvedValue({ allowLocalAuthentication: true, ignoreUnknownUsernames: true });
+        });
+
+        afterEach(() => vi.unstubAllEnvs());
+
+        test.each([
+          ["only a passkey", [PASSKEY]],
+          ["a passkey and an IDP", [PASSKEY, IDP]],
+        ])("should offer the password reset for an unverified email with %s", async (_name, authMethodTypes) => {
+          mockListAuthenticationMethodTypes.mockResolvedValue({ authMethodTypes });
+
+          const result = await sendLoginname({ loginName: "user@example.com" });
+
+          expect((result as any).redirect).toMatch(/^\/password\?/);
+          expect(mockCreateSessionAndUpdateCookie).not.toHaveBeenCalled();
+        });
+
+        test("should keep the passkey for a verified email", async () => {
+          const email = { email: "user@example.com", isVerified: true };
+          mockSearchUsers.mockResolvedValue({ result: [{ ...mockUser, type: { case: "human", value: { email } } }] });
+          mockListAuthenticationMethodTypes.mockResolvedValue({ authMethodTypes: [PASSKEY] });
+
+          const result = await sendLoginname({ loginName: "user@example.com" });
+
+          expect((result as any).redirect).toMatch(/^\/passkey\?/);
+        });
+      });
     });
 
     describe("Multiple authentication methods", () => {

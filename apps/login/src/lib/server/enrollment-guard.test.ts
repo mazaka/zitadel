@@ -1,7 +1,8 @@
+import { getUserByID } from "@/lib/server/zitadel";
 import { PasskeysType, SecondFactorType } from "@zitadel/proto/zitadel/settings/v2/login_settings_pb";
 import { AuthenticationMethodType } from "@zitadel/proto/zitadel/user/v2/user_service_pb";
-import { beforeEach, describe, expect, test, vi } from "vitest";
-import { getEnrollmentAuthorizationError, getSetupAuthorizationError } from "./enrollment-guard";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { EMAIL_NOT_VERIFIED_ERROR, getEnrollmentAuthorizationError, getSetupAuthorizationError } from "./enrollment-guard";
 
 vi.mock("@zitadel/client", () => ({
   // Convert a {seconds} Timestamp-like object into a real Date for expiry checks.
@@ -11,10 +12,15 @@ vi.mock("@zitadel/client", () => ({
 vi.mock("@/lib/server/zitadel", () => ({
   listAuthenticationMethodTypes: vi.fn(),
   getLoginSettings: vi.fn(),
+  getUserByID: vi.fn(async () => ({ user: human(true) })),
 }));
 
 vi.mock("@/lib/server/verify-helper", () => ({
   checkUserVerification: vi.fn(),
+}));
+
+const human = vi.hoisted(() => (isVerified: boolean) => ({
+  type: { case: "human", value: { email: { email: "user@example.com", isVerified } } },
 }));
 
 const serviceConfig = { baseUrl: "https://example.com" } as any;
@@ -333,5 +339,48 @@ describe("getSetupAuthorizationError", () => {
     });
 
     expect(result).toBe("Could not load login settings");
+  });
+});
+
+describe("unverified email", () => {
+  const session = {
+    factors: { user: { id: "user-1", organizationId: "org-1" }, password: { verifiedAt: future } },
+    expirationDate: future,
+  } as any;
+  const request = { serviceConfig, session, userId: "user-1" };
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    const { listAuthenticationMethodTypes, getLoginSettings } = await import("@/lib/server/zitadel");
+    vi.mocked(listAuthenticationMethodTypes).mockResolvedValue({
+      authMethodTypes: [AuthenticationMethodType.PASSWORD],
+    } as any);
+    vi.mocked(getLoginSettings).mockResolvedValue({ passkeysType: PasskeysType.ALLOWED, secondFactors: [] } as any);
+    vi.stubEnv("EMAIL_VERIFICATION", "true");
+  });
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  test("blocks linking and every setup, even for an authenticated session", async () => {
+    vi.mocked(getUserByID).mockResolvedValue({ user: human(false) } as any);
+
+    expect(await getEnrollmentAuthorizationError(request)).toBe(EMAIL_NOT_VERIFIED_ERROR);
+    expect(await getSetupAuthorizationError({ ...request, method: "passkey" })).toBe(EMAIL_NOT_VERIFIED_ERROR);
+  });
+
+  test("blocks when the user can't be loaded", async () => {
+    vi.mocked(getUserByID).mockResolvedValue({ user: undefined } as any);
+    expect(await getEnrollmentAuthorizationError(request)).toBe(EMAIL_NOT_VERIFIED_ERROR);
+  });
+
+  test("allows a verified email", async () => {
+    vi.mocked(getUserByID).mockResolvedValue({ user: human(true) } as any);
+    expect(await getEnrollmentAuthorizationError(request)).toBeNull();
+  });
+
+  test("is not checked without EMAIL_VERIFICATION", async () => {
+    vi.stubEnv("EMAIL_VERIFICATION", "");
+    vi.mocked(getUserByID).mockResolvedValue({ user: human(false) } as any);
+    expect(await getEnrollmentAuthorizationError(request)).toBeNull();
   });
 });

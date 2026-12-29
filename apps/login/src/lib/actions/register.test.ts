@@ -1,10 +1,11 @@
-import { registerUserAndLinkToIDP } from "@/lib/actions/register";
+import { registerUser, registerUserAndLinkToIDP } from "@/lib/actions/register";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 vi.mock("@/lib/server/zitadel", () => ({
   addHumanUser: vi.fn(),
   addIDPLink: vi.fn(),
   getActiveIdentityProviders: vi.fn(),
+  getIDPByID: vi.fn(),
   getLoginSettings: vi.fn(),
   getUserByID: vi.fn(),
   listAuthenticationMethodTypes: vi.fn(),
@@ -70,6 +71,7 @@ describe("registerUserAndLinkToIDP", () => {
     zitadel.getActiveIdentityProviders.mockResolvedValue({
       identityProviders: [{ id: "idp-from-intent" }, { id: "idp-1" }],
     });
+    zitadel.getIDPByID.mockResolvedValue({ config: { options: { isCreationAllowed: true } } });
     zitadel.addHumanUser.mockResolvedValue({ userId: "new-user" });
     zitadel.addIDPLink.mockResolvedValue({});
     cookieHelpers.createSessionForIdpAndUpdateCookie.mockResolvedValue(undefined);
@@ -114,5 +116,76 @@ describe("registerUserAndLinkToIDP", () => {
     expect(res).toEqual({ error: "errors.couldNotLinkIDP" });
     expect(zitadel.addHumanUser).not.toHaveBeenCalled();
     expect(zitadel.addIDPLink).not.toHaveBeenCalled();
+  });
+
+  test("creates no account when the IDP does not allow a typed email", async () => {
+    zitadel.retrieveIDPIntent.mockResolvedValue({
+      idpInformation: { idpId: "idp-1", userId: "external-user", userName: "" },
+    });
+    zitadel.getIDPByID.mockResolvedValue({ config: { options: { isCreationAllowed: false, isAutoCreation: true } } });
+
+    const res = await registerUserAndLinkToIDP({ ...command, email: "someone-else@example.com" });
+
+    expect(res).toEqual({ error: "errors.registerNotAllowed" });
+    expect(zitadel.getIDPByID).toHaveBeenCalledWith(expect.objectContaining({ id: "idp-1" }));
+    expect(zitadel.addHumanUser).not.toHaveBeenCalled();
+    expect(zitadel.addIDPLink).not.toHaveBeenCalled();
+  });
+
+  test("the typed email has to be verified before the sign-in continues", async () => {
+    const { checkEmailVerification } = await import("@/lib/server/verify-helper");
+    const { completeFlowOrGetUrl } = await import("@/lib/actions/flow");
+    zitadel.retrieveIDPIntent.mockResolvedValue({
+      idpInformation: { idpId: "idp-1", userId: "external-user", userName: "" },
+    });
+    cookieHelpers.createSessionForIdpAndUpdateCookie.mockResolvedValue({
+      id: "session-1",
+      factors: { user: { id: "new-user", loginName: "new@example.com", organizationId: "org-1" } },
+    });
+    zitadel.getUserByID.mockResolvedValue({ user: { type: { case: "human", value: {} } } });
+    vi.mocked(checkEmailVerification).mockResolvedValueOnce({ redirect: "/verify?loginName=new" });
+
+    expect(await registerUserAndLinkToIDP(command)).toEqual({ redirect: "/verify?loginName=new" });
+    expect(completeFlowOrGetUrl).not.toHaveBeenCalled();
+  });
+});
+
+describe("registerUser without a password", () => {
+  let checkEmailVerification: any;
+  let setUserVerificationCheckCookie: any;
+  const withoutPassword = { email: "new@example.com", organization: "org-1", requestId: "oidc_1" };
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    const zitadel: any = await import("@/lib/server/zitadel");
+    const cookieHelpers: any = await import("@/lib/server/session-cookie");
+    checkEmailVerification = vi.mocked((await import("@/lib/server/verify-helper")).checkEmailVerification);
+    setUserVerificationCheckCookie = (await import("@/lib/server/verification-check")).setUserVerificationCheckCookie;
+
+    zitadel.getLoginSettings.mockResolvedValue({ allowRegister: true, allowLocalAuthentication: true });
+    zitadel.addHumanUser.mockResolvedValue({ userId: "new-user" });
+    zitadel.getUserByID.mockResolvedValue({ user: { type: { case: "human", value: {} } } });
+    cookieHelpers.createSessionAndUpdateCookie.mockResolvedValue({
+      session: {
+        id: "session-1",
+        factors: { user: { id: "new-user", loginName: "new@example.com", organizationId: "org-1" } },
+      },
+    });
+  });
+
+  test("leads to the email verification first and proves nothing yet", async () => {
+    checkEmailVerification.mockResolvedValueOnce({ redirect: "/verify?loginName=new" });
+
+    expect(await registerUser(withoutPassword)).toEqual({ redirect: "/verify?loginName=new" });
+    expect(setUserVerificationCheckCookie).not.toHaveBeenCalled();
+  });
+
+  test("leads to the passkey setup when emails are not verified", async () => {
+    checkEmailVerification.mockResolvedValueOnce(undefined);
+
+    const res: any = await registerUser(withoutPassword);
+
+    expect(res.redirect).toMatch(/^\/passkey\/set\?/);
+    expect(setUserVerificationCheckCookie).toHaveBeenCalledWith("new-user");
   });
 });

@@ -1,11 +1,12 @@
 import { Alert } from "@/components/alert";
 import { DynamicTheme } from "@/components/dynamic-theme";
 import { PasswordForm } from "@/components/password-form";
+import { SignInWithIdp } from "@/components/sign-in-with-idp";
 import { Translated } from "@/components/translated";
 import { UserAvatar } from "@/components/user-avatar";
 import { getServiceConfig } from "@/lib/server/service-url";
 import { loadMostRecentSession } from "@/lib/server/session";
-import { getBrandingSettings, getDefaultOrg, getLoginSettings } from "@/lib/server/zitadel";
+import { getActiveIdentityProviders, getBrandingSettings, getDefaultOrg, getLoginSettings } from "@/lib/server/zitadel";
 import { Organization } from "@zitadel/proto/zitadel/org/v2/org_pb";
 import { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
@@ -50,6 +51,14 @@ export default async function Page(props: { searchParams: Promise<Record<string 
     organization: organization ?? sessionFactors?.factors?.user?.organizationId ?? defaultOrganization,
   });
 
+  // Kontoauswahl, abgelaufene Sessions und login_hint führen direkt hierher, ohne die IdP-Buttons der ersten
+  // Seite. Alle aktiven statt nur der verknüpften IdPs: sonst verriete die Seite, dass es das Konto gibt.
+  const idpOrganization = organization ?? sessionFactors?.factors?.user?.organizationId;
+  const { identityProviders } =
+    loginName && idpOrganization && loginSettings?.allowExternalIdp
+      ? await getActiveIdentityProviders({ serviceConfig, orgId: idpOrganization })
+      : { identityProviders: [] };
+
   return (
     <DynamicTheme branding={branding}>
       <div className="flex flex-col space-y-4">
@@ -93,6 +102,18 @@ export default async function Page(props: { searchParams: Promise<Record<string 
             defaultOrganization={defaultOrganization}
             loginSettings={loginSettings}
           />
+        )}
+
+        {!!identityProviders?.length && (
+          <div className="w-full pt-6 pb-4">
+            <SignInWithIdp
+              identityProviders={identityProviders}
+              requestId={requestId}
+              organization={idpOrganization}
+              postErrorRedirectUrl="/loginname"
+              loginHint={loginName}
+            ></SignInWithIdp>
+          </div>
         )}
       </div>
     </DynamicTheme>

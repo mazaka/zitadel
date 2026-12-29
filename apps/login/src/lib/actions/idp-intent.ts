@@ -406,8 +406,7 @@ async function handleExplicitLinking(ctx: IDPHandlerContext): Promise<IDPHandler
       return { error: t("errors.sessionCreationFailed") };
     } catch (error) {
       logger.error("Error linking IDP", { error });
-      const errorMessage = error instanceof Error ? error.message : t("errors.unknownError");
-      let params = buildRedirectParams({ error: errorMessage });
+      let params = buildRedirectParams({ error: "linking_failed" });
       if (isClassifiedError(error) && error.code === Code.AlreadyExists) {
         params = buildRedirectParams({ error: "external_idp_taken" });
       }
@@ -613,8 +612,7 @@ async function handleAutoLinking(ctx: IDPHandlerContext): Promise<IDPHandlerResu
         return { error: t("errors.sessionCreationFailed") };
       } catch (error) {
         logger.error("Error auto-linking user", { error });
-        const errorMessage = error instanceof Error ? error.message : t("errors.unknownError");
-        const params = buildRedirectParams({ error: errorMessage });
+        const params = buildRedirectParams({ error: "linking_failed" });
         return { redirect: `/idp/${provider}/linking-failed?${params}` };
       }
     }
@@ -940,7 +938,8 @@ export async function processIDPCallback({
   } catch (error: unknown) {
     logger.error("Error processing intent", { error });
 
-    errorParams.set("error", error instanceof Error ? error.message : t("errors.unknownError"));
+    // Fixed code: the message can carry technical details and would show up in the address bar.
+    errorParams.set("error", "processing_failed");
 
     return { redirect: `/idp/${provider}/failure?${errorParams.toString()}` };
   }

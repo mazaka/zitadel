@@ -52,6 +52,13 @@ vi.mock("@/lib/server/verify-helper", () => ({
   checkUserVerification: vi.fn(),
 }));
 
+vi.mock("@/lib/server/passkey-registration-proof", () => ({
+  createPasskeyRegistrationProof: vi.fn(async (userId: string, passkeyId: string) => `proof:${userId}:${passkeyId}`),
+  isPasskeyRegistrationProofValid: vi.fn(
+    async (value: string | undefined, userId: string, passkeyId: string) => value === `proof:${userId}:${passkeyId}`,
+  ),
+}));
+
 vi.mock("@/lib/server/host", () => ({
   getPublicHost: vi.fn(),
   getPublicHostWithProtocol: vi.fn(() => "https://test.com"),
@@ -793,7 +800,7 @@ describe("registerPasskeyLink", () => {
 
       const result = await registerPasskeyLink(codeCommand);
 
-      expect(result).toEqual({ passkeyId: "passkey-1" });
+      expect(result).toEqual({ passkeyId: "passkey-1", registrationProof: "proof:user-123:passkey-1" });
       expect(mockRegisterPasskey).toHaveBeenCalledWith(
         expect.objectContaining({ userId: "user-123", code: { id: "code-id", code: "code" }, domain: "test.com" }),
       );
@@ -892,7 +899,7 @@ describe("verifyPasskeyRegistration", () => {
     expect(zitadel.verifyPasskeyRegistration).not.toHaveBeenCalled();
   });
 
-  test("leaves the emailed code flow (userId, no session) to the code", async () => {
+  test("completes the emailed code flow (userId, no session) with the proof of the code", async () => {
     vi.mocked(zitadel.getUserByID).mockResolvedValue({ user: { preferredLoginName: "max@zitadel.com" } });
 
     const result = await verifyPasskeyRegistration({
@@ -900,10 +907,28 @@ describe("verifyPasskeyRegistration", () => {
       passkeyName: "key",
       publicKeyCredential: {},
       userId: "user-123",
+      registrationProof: "proof:user-123:passkey-1",
     });
 
     expect(result).toMatchObject({ loginName: "max@zitadel.com" });
     expect(zitadel.listAuthenticationMethodTypes).not.toHaveBeenCalled();
     expect(zitadel.verifyPasskeyRegistration).toHaveBeenCalled();
+  });
+
+  test.each([
+    ["no proof", undefined],
+    ["the proof of another passkey", "proof:user-123:passkey-2"],
+    ["the proof of another user", "proof:user-456:passkey-1"],
+  ])("rejects completing a registration by userId with %s", async (_name, registrationProof) => {
+    const result = await verifyPasskeyRegistration({
+      passkeyId: "passkey-1",
+      passkeyName: "key",
+      publicKeyCredential: {},
+      userId: "user-123",
+      registrationProof,
+    });
+
+    expect(result).toEqual({ error: "set.errors.linkInvalid" });
+    expect(zitadel.verifyPasskeyRegistration).not.toHaveBeenCalled();
   });
 });

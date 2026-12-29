@@ -13,9 +13,10 @@ vi.mock("@/lib/server/service-url", () => ({
 vi.mock("@/lib/server/zitadel", () => ({
   addHumanUser: vi.fn(),
   addIDPLink: vi.fn(),
+  getIDPByID: vi.fn(async () => ({ config: { options: { isCreationAllowed: true } } })),
   getActiveIdentityProviders: vi.fn(),
   getLoginSettings: vi.fn(),
-  getUserByID: vi.fn(),
+  getUserByID: vi.fn(async () => ({ user: { type: { case: "human", value: {} } } })),
   listAuthenticationMethodTypes: vi.fn(),
   // vg5j: the identity to link is read from the intent
   retrieveIDPIntent: vi.fn().mockResolvedValue({
