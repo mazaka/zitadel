@@ -4,8 +4,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { VerifySuccessContinue } from "@/components/verify-success-continue";
 import { getServiceConfig } from "@/lib/server/service-url";
 import { loadMostRecentSession } from "@/lib/server/session";
-import { getBrandingSettings, getUserByID } from "@/lib/server/zitadel";
-import { HumanUser, User } from "@zitadel/proto/zitadel/user/v2/user_pb";
+import { getBrandingSettings } from "@/lib/server/zitadel";
 import { headers } from "next/headers";
 
 export default async function Page(props: { searchParams: Promise<any> }) {
@@ -14,36 +13,19 @@ export default async function Page(props: { searchParams: Promise<any> }) {
   const _headers = await headers();
   const { serviceConfig } = getServiceConfig(_headers);
 
-  const { loginName, organization, userId, requestId } = searchParams;
+  // `userId` in the URL proves nothing, so the page shows nothing about that user.
+  const { loginName, organization, requestId } = searchParams;
 
   const branding = await getBrandingSettings({ serviceConfig, organization });
 
   const sessionFactors = await loadMostRecentSession({ serviceConfig, sessionParams: { loginName, organization } });
 
-  const id = userId ?? sessionFactors?.factors?.user?.id;
-
-  if (!id) {
-    throw Error("Failed to get user id");
-  }
-
-  const userResponse = await getUserByID({ serviceConfig, userId: id });
-
-  let user: User | undefined;
-  let human: HumanUser | undefined;
-
-  if (userResponse) {
-    user = userResponse.user;
-    if (user?.type.case === "human") {
-      human = user.type.value as HumanUser;
-    }
-  }
-
   // Build continue URL to re-enter the login flow with requestId preserved
   let continueUrl: string | undefined;
   if (requestId) {
     const params = new URLSearchParams();
-    if (loginName || user?.preferredLoginName) {
-      params.set("loginName", loginName ?? user?.preferredLoginName ?? "");
+    if (loginName) {
+      params.set("loginName", loginName);
     }
     if (organization) {
       params.set("organization", organization);
@@ -70,9 +52,7 @@ export default async function Page(props: { searchParams: Promise<any> }) {
             searchParams={searchParams}
           ></UserAvatar>
         ) : (
-          user && (
-            <UserAvatar loginName={user.preferredLoginName} displayName={human?.profile?.displayName} showDropdown={false} />
-          )
+          loginName && <UserAvatar loginName={loginName} showDropdown={false} />
         )}
       </div>
       <div className="w-full">{continueUrl && <VerifySuccessContinue continueUrl={continueUrl} />}</div>

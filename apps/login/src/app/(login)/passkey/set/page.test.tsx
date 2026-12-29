@@ -87,19 +87,13 @@ describe("passkey set page", () => {
     expect(messages).toContainEqual(expect.objectContaining({ i18nKey, namespace: "error" }));
   });
 
-  test("leaves the emailed code flow to the code even if a session is in the browser", async () => {
+  test("leaves the emailed code flow to the code and shows neither the session's nor the code's user", async () => {
     vi.mocked(guard.getSetupAuthorizationError).mockResolvedValue("You have to verify your second factor first");
-    vi.mocked(zitadel.getUserByID).mockResolvedValue({
-      user: {
-        preferredLoginName: "code-user@example.com",
-        type: { case: "human", value: { profile: { displayName: "User" } } },
-      },
-    } as any);
 
     const result = await Page({
       searchParams: Promise.resolve({
         loginName: "user@example.com",
-        userId: "user-1",
+        userId: "user-2",
         code: "code",
         codeId: "code-id",
         organization: "org-1",
@@ -109,26 +103,20 @@ describe("passkey set page", () => {
     expect(guard.getSetupAuthorizationError).not.toHaveBeenCalled();
     const forms = findElements(result, RegisterPasskey);
     expect(forms).toHaveLength(1);
-    // the page shows and continues with the code's user, not the user of the browser session
-    expect(forms[0].props.loginName).toBe("code-user@example.com");
-    expect(findElements(result, UserAvatar).map((a) => a.props.loginName)).toEqual(["code-user@example.com"]);
+    expect(forms[0].props).toMatchObject({ userId: "user-2", code: "code", codeId: "code-id", loginName: undefined });
+    expect(findElements(result, UserAvatar)).toHaveLength(0);
+    expect(zitadel.getUserByID).not.toHaveBeenCalled();
   });
 
-  test("leaves the emailed code flow without a session to the code", async () => {
-    vi.mocked(zitadel.getUserByID).mockResolvedValue({
-      user: {
-        preferredLoginName: "user@example.com",
-        type: { case: "human", value: { profile: { displayName: "User" } } },
-      },
-    } as any);
+  test("offers no registration for a bare userId and does not look the user up", async () => {
+    vi.mocked(sessionLib.loadMostRecentSession).mockResolvedValue(undefined);
 
-    const result = await Page({
-      searchParams: Promise.resolve({ userId: "user-1", code: "code", codeId: "code-id", organization: "org-1" }),
-    });
+    const result = await Page({ searchParams: Promise.resolve({ userId: "user-1", organization: "org-1" }) });
 
-    expect(guard.getSetupAuthorizationError).not.toHaveBeenCalled();
-    const forms = findElements(result, RegisterPasskey);
-    expect(forms).toHaveLength(1);
-    expect(forms[0].props).toMatchObject({ userId: "user-1", code: "code", codeId: "code-id" });
+    expect(findElements(result, RegisterPasskey)).toHaveLength(0);
+    expect(findElements(result, UserAvatar)).toHaveLength(0);
+    expect(zitadel.getUserByID).not.toHaveBeenCalled();
+    const messages = findElements(result, Translated).map((element) => element.props);
+    expect(messages).toContainEqual(expect.objectContaining({ i18nKey: "sessionExpired", namespace: "error" }));
   });
 });

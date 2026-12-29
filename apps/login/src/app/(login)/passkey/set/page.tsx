@@ -8,9 +8,8 @@ import { UserAvatar } from "@/components/user-avatar";
 import { getSetupAuthorizationError, setupErrorTranslationKey } from "@/lib/server/enrollment-guard";
 import { getServiceConfig } from "@/lib/server/service-url";
 import { loadMostRecentSession } from "@/lib/server/session";
-import { getBrandingSettings, getUserByID } from "@/lib/server/zitadel";
+import { getBrandingSettings } from "@/lib/server/zitadel";
 import { Session } from "@zitadel/proto/zitadel/session/v2/session_pb";
-import { HumanUser, User } from "@zitadel/proto/zitadel/user/v2/user_pb";
 import { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { headers } from "next/headers";
@@ -58,20 +57,9 @@ export default async function Page(props: { searchParams: Promise<Record<string 
     });
   }
 
-  let user: User | undefined;
-  let displayName: string | undefined;
-  if (userId) {
-    const userResponse = await getUserByID({ serviceConfig, userId });
-    user = userResponse.user;
-
-    if (user?.type.case === "human") {
-      displayName = (user.type.value as HumanUser).profile?.displayName;
-    }
-  }
-
-  // in the code flow the passkey is registered for the code's user, so show that user even if a
-  // session (possibly of another user) is in the browser
-  const showCodeUser = isCodeFlow && !!user;
+  // In the code flow the passkey is registered for the code's user, not for the session. The code is
+  // only checked on Continue, so that user's name must not be shown (anyone could look up emails).
+  const shownLoginName = isCodeFlow ? undefined : (loginName ?? session?.factors?.user?.loginName);
 
   return (
     <DynamicTheme branding={branding}>
@@ -84,21 +72,14 @@ export default async function Page(props: { searchParams: Promise<Record<string 
           <Translated i18nKey="set.description" namespace="passkey" />
         </p>
 
-        {session && !showCodeUser ? (
+        {session && !isCodeFlow && (
           <UserAvatar
-            loginName={loginName ?? session.factors?.user?.loginName}
+            loginName={shownLoginName}
             displayName={session.factors?.user?.displayName}
             showDropdown
             searchParams={searchParams}
           ></UserAvatar>
-        ) : user ? (
-          <UserAvatar
-            loginName={user?.preferredLoginName}
-            displayName={displayName}
-            showDropdown
-            searchParams={searchParams}
-          ></UserAvatar>
-        ) : null}
+        )}
       </div>
 
       <div className="w-full">
@@ -115,7 +96,7 @@ export default async function Page(props: { searchParams: Promise<Record<string 
           </span>
         </Alert>
 
-        {!session && !user && (
+        {!session && !isCodeFlow && (
           <div className="py-4">
             <Alert>
               {/* context was provided but the session could not be resolved (cookie missing, invalid or expired) */}
@@ -133,7 +114,7 @@ export default async function Page(props: { searchParams: Promise<Record<string 
           </div>
         )}
 
-        {!setupError && (session?.id || userId) && (
+        {!setupError && (session?.id || isCodeFlow) && (
           <RegisterPasskey
             sessionId={session?.id}
             userId={userId}
@@ -142,11 +123,7 @@ export default async function Page(props: { searchParams: Promise<Record<string 
             requestId={requestId}
             code={code}
             codeId={codeId}
-            loginName={
-              showCodeUser
-                ? user?.preferredLoginName
-                : (loginName ?? session?.factors?.user?.loginName ?? user?.preferredLoginName)
-            }
+            loginName={shownLoginName}
           />
         )}
       </div>

@@ -1,4 +1,5 @@
 import { DynamicTheme } from "@/components/dynamic-theme";
+import { IdpCancelledNotice } from "@/components/idp-cancelled-notice";
 import { SignInWithIdp } from "@/components/sign-in-with-idp";
 import { Translated } from "@/components/translated";
 import { getServiceConfig } from "@/lib/server/service-url";
@@ -39,6 +40,8 @@ export default async function Page(props: { searchParams: Promise<Record<string 
       </div>
 
       <div className="w-full">
+        <IdpCancelledNotice notice={searchParams?.notice} />
+
         {!!identityProviders?.length && (
           <SignInWithIdp
             identityProviders={identityProviders}

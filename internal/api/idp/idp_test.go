@@ -1,6 +1,8 @@
 package idp
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -32,31 +34,31 @@ func Test_redirect_checkURL(t *testing.T) {
 			name:        "instance domain",
 			redirectURL: "https://example.com/return",
 			wantSuccess: "https://example.com/return?id=id&token=token",
-			wantFailure: "https://example.com/return?error=err&error_description=desc&id=id",
+			wantFailure: "https://example.com/return?error=err&id=id",
 		},
 		{
 			name:        "trusted domain",
 			redirectURL: "https://login.example.org/return",
 			wantSuccess: "https://login.example.org/return?id=id&token=token",
-			wantFailure: "https://login.example.org/return?error=err&error_description=desc&id=id",
+			wantFailure: "https://login.example.org/return?error=err&id=id",
 		},
 		{
 			name:        "relative, stays on the host of the callback",
 			redirectURL: "/return",
 			wantSuccess: "/return?id=id&token=token",
-			wantFailure: "/return?error=err&error_description=desc&id=id",
+			wantFailure: "/return?error=err&id=id",
 		},
 		{
 			name:        "relative with backslash, stays on the host of the callback",
 			redirectURL: `/\other.example/return`,
 			wantSuccess: "/%5Cother.example/return?id=id&token=token",
-			wantFailure: "/%5Cother.example/return?error=err&error_description=desc&id=id",
+			wantFailure: "/%5Cother.example/return?error=err&id=id",
 		},
 		{
 			name:        "relative with slashes, stays on the host of the callback",
 			redirectURL: "////other.example/return",
 			wantSuccess: "/other.example/return?id=id&token=token",
-			wantFailure: "/other.example/return?error=err&error_description=desc&id=id",
+			wantFailure: "/other.example/return?error=err&id=id",
 		},
 		{
 			name:        "other domain, not redirected",
@@ -79,14 +81,14 @@ func Test_redirect_checkURL(t *testing.T) {
 			redirectURL:         "https://other.example/return",
 			trustedRedirectURLs: true,
 			wantSuccess:         "https://other.example/return?id=id&token=token",
-			wantFailure:         "https://other.example/return?error=err&error_description=desc&id=id",
+			wantFailure:         "https://other.example/return?error=err&id=id",
 		},
 		{
 			name:                "custom scheme, started with session.write",
 			redirectURL:         "myapp://return",
 			trustedRedirectURLs: true,
 			wantSuccess:         "myapp://return?id=id&token=token",
-			wantFailure:         "myapp://return?error=err&error_description=desc&id=id",
+			wantFailure:         "myapp://return?error=err&id=id",
 		},
 	}
 	for _, tt := range tests {
@@ -115,7 +117,7 @@ func Test_redirect_checkURL(t *testing.T) {
 			}
 
 			resp = httptest.NewRecorder()
-			redirectToFailureURL(resp, req, newIntent(), "err", "desc")
+			redirectToFailureURL(resp, req, newIntent(), "err")
 			assert.Equal(t, wantStatus(tt.wantFailure), resp.Code)
 			assert.Equal(t, tt.wantFailure, resp.Header().Get("Location"))
 		})
@@ -186,7 +188,6 @@ func Test_redirectToFailureURL(t *testing.T) {
 		failureURL           string
 		successURL           string
 		err                  string
-		desc                 string
 		maxIdPIntentLifetime time.Duration
 	}
 	type res struct {
@@ -205,7 +206,7 @@ func Test_redirectToFailureURL(t *testing.T) {
 				successURL: "https://example.com/success",
 			},
 			res{
-				"https://example.com/failure?error=&error_description=&id=id",
+				"https://example.com/failure?error=&id=id",
 			},
 		},
 		{
@@ -215,10 +216,9 @@ func Test_redirectToFailureURL(t *testing.T) {
 				failureURL: "https://example.com/failure",
 				successURL: "https://example.com/success",
 				err:        "test",
-				desc:       "testdesc",
 			},
 			res{
-				"https://example.com/failure?error=test&error_description=testdesc&id=id",
+				"https://example.com/failure?error=test&id=id",
 			},
 		},
 	}
@@ -231,7 +231,7 @@ func Test_redirectToFailureURL(t *testing.T) {
 			wm.FailureURL, _ = url.Parse(tt.args.failureURL)
 			wm.SuccessURL, _ = url.Parse(tt.args.successURL)
 
-			redirectToFailureURL(resp, req, wm, tt.args.err, tt.args.desc)
+			redirectToFailureURL(resp, req, wm, tt.args.err)
 			assert.Equal(t, tt.res.want, resp.Header().Get("Location"))
 		})
 	}
@@ -262,7 +262,31 @@ func Test_redirectToFailureURLErr(t *testing.T) {
 				err:        zerrors.ThrowError(nil, "test", "testdesc"),
 			},
 			res{
-				"https://example.com/failure?error=test&error_description=testdesc&id=id",
+				"https://example.com/failure?error=test&id=id",
+			},
+		},
+		{
+			"details of a foreign error stay out of the url",
+			args{
+				id:         "id",
+				failureURL: "https://example.com/failure",
+				successURL: "https://example.com/success",
+				err:        errors.New(`audience is not valid: Audience must contain client_id "c"`),
+			},
+			res{
+				"https://example.com/failure?error=idp_error&id=id",
+			},
+		},
+		{
+			"wrapped zitadel error keeps its id only",
+			args{
+				id:         "id",
+				failureURL: "https://example.com/failure",
+				successURL: "https://example.com/success",
+				err:        fmt.Errorf("secret detail: %w", zerrors.ThrowInternal(errors.New("cause"), "IDP-1", "Errors.Internal")),
+			},
+			res{
+				"https://example.com/failure?error=IDP-1&id=id",
 			},
 		},
 	}
@@ -277,6 +301,19 @@ func Test_redirectToFailureURLErr(t *testing.T) {
 
 			redirectToFailureURLErr(resp, req, wm, tt.args.err)
 			assert.Equal(t, tt.res.want, resp.Header().Get("Location"))
+		})
+	}
+}
+
+func Test_providerErrorCode(t *testing.T) {
+	for err, want := range map[string]string{
+		"access_denied":              "access_denied",
+		"user_cancelled_authorize":   "user_cancelled_authorize",
+		"server_error":               "idp_error",
+		"Call 555 to unlock account": "idp_error",
+	} {
+		t.Run(err, func(t *testing.T) {
+			assert.Equal(t, want, providerErrorCode(err))
 		})
 	}
 }

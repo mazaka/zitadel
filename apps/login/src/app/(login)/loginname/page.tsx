@@ -1,9 +1,8 @@
-import { Alert, AlertType } from "@/components/alert";
 import { DynamicTheme } from "@/components/dynamic-theme";
+import { IdpCancelledNotice } from "@/components/idp-cancelled-notice";
 import { SignInWithIdp } from "@/components/sign-in-with-idp";
 import { Translated } from "@/components/translated";
 import { UsernameForm } from "@/components/username-form";
-import { IDP_CANCELLED_NOTICE } from "@/lib/idp-errors";
 import { getServiceConfig } from "@/lib/server/service-url";
 import { getActiveIdentityProviders, getBrandingSettings, getDefaultOrg, getLoginSettings } from "@/lib/server/zitadel";
 import { Organization } from "@zitadel/proto/zitadel/org/v2/org_pb";
@@ -64,13 +63,7 @@ export default async function Page(props: { searchParams: Promise<Record<string 
       </div>
 
       <div className="w-full">
-        {searchParams?.notice === IDP_CANCELLED_NOTICE && (
-          <div className="py-4">
-            <Alert type={AlertType.INFO}>
-              <Translated i18nKey="idp.cancelled" namespace="asncy" />
-            </Alert>
-          </div>
-        )}
+        <IdpCancelledNotice notice={searchParams?.notice} />
 
         {loginSettings?.allowLocalAuthentication && (
           <UsernameForm

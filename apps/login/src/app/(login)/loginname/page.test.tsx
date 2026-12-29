@@ -1,3 +1,4 @@
+import { IdpCancelledNotice } from "@/components/idp-cancelled-notice";
 import { Translated } from "@/components/translated";
 import { isValidElement, ReactElement, ReactNode } from "react";
 import { describe, expect, test, vi } from "vitest";
@@ -21,6 +22,7 @@ function findKeys(node: ReactNode): string[] {
   if (!isValidElement(node)) return [];
   const element = node as ReactElement<{ children?: ReactNode; i18nKey: string; namespace: string }>;
   const own = element.type === Translated ? [`${element.props.namespace}.${element.props.i18nKey}`] : [];
+  if (element.type === IdpCancelledNotice) return findKeys(IdpCancelledNotice(element.props as { notice?: string }));
   return [...own, ...findKeys(element.props.children)];
 }
 

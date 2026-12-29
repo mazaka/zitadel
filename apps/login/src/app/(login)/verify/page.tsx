@@ -6,9 +6,8 @@ import { VerifyForm } from "@/components/verify-form";
 import { resolveMailLinkRequestId } from "@/lib/server/mail-request-proof";
 import { getServiceConfig } from "@/lib/server/service-url";
 import { loadMostRecentSession } from "@/lib/server/session";
-import { getBrandingSettings, getLoginSettings, getUserByID, searchUsers } from "@/lib/server/zitadel";
+import { getBrandingSettings, getLoginSettings, searchUsers } from "@/lib/server/zitadel";
 import { LoginSettings } from "@zitadel/proto/zitadel/settings/v2/login_settings_pb";
-import { HumanUser, User } from "@zitadel/proto/zitadel/user/v2/user_pb";
 import { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { headers } from "next/headers";
@@ -37,8 +36,6 @@ export default async function Page(props: { searchParams: Promise<any> }) {
   const branding = await getBrandingSettings({ serviceConfig, organization });
 
   let sessionFactors;
-  let user: User | undefined;
-  let human: HumanUser | undefined;
   let id: string | undefined;
   let loginSettings: LoginSettings | undefined;
 
@@ -52,14 +49,6 @@ export default async function Page(props: { searchParams: Promise<any> }) {
         organization,
       },
     });
-  } else if ("userId" in searchParams && userId) {
-    const userResponse = await getUserByID({ serviceConfig, userId });
-    if (userResponse) {
-      user = userResponse.user;
-      if (user?.type.case === "human") {
-        human = user.type.value as HumanUser;
-      }
-    }
   }
 
   id = userId ?? sessionFactors?.factors?.user?.id;
@@ -86,12 +75,7 @@ export default async function Page(props: { searchParams: Promise<any> }) {
       });
 
       if (users.result && users.result.length === 1) {
-        const foundUser = users.result[0];
-        id = foundUser.userId;
-        user = foundUser;
-        if (user.type.case === "human") {
-          human = user.type.value as HumanUser;
-        }
+        id = users.result[0].userId;
       }
     }
   }
@@ -123,6 +107,7 @@ export default async function Page(props: { searchParams: Promise<any> }) {
           <Translated i18nKey="verify.description" namespace="verify" />
         </p>
 
+        {/* Never the name of the user behind `userId`: the code is not checked yet, anyone could look up emails. */}
         {sessionFactors ? (
           <UserAvatar
             loginName={loginName ?? sessionFactors.factors?.user?.loginName}
@@ -131,13 +116,7 @@ export default async function Page(props: { searchParams: Promise<any> }) {
             searchParams={searchParams}
           ></UserAvatar>
         ) : (
-          (user || loginName) && (
-            <UserAvatar
-              loginName={loginName ?? user?.preferredLoginName}
-              displayName={human?.profile?.displayName}
-              showDropdown={false}
-            />
-          )
+          loginName && <UserAvatar loginName={loginName} showDropdown={false} />
         )}
       </div>
 

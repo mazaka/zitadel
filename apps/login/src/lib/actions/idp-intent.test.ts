@@ -1207,6 +1207,42 @@ describe("processIDPCallback", () => {
       expect(result.redirect).toBe("https://app.example.com/success");
     });
 
+    describe("with EMAIL_VERIFICATION", () => {
+      const intentWithVerification = (verification: unknown) => ({
+        ...defaultIntent,
+        userId: undefined,
+        addHumanUser: { ...defaultIntent.addHumanUser, email: { email: "victim@example.com", verification } },
+      });
+
+      beforeEach(() => vi.stubEnv("EMAIL_VERIFICATION", "true"));
+
+      test.each([{ case: "isVerified", value: false }, { case: undefined }, undefined])(
+        "creates no account when the IDP reports the email as %o",
+        async (verification) => {
+          mockRetrieveIDPIntent.mockResolvedValue(intentWithVerification(verification));
+
+          const result = await processIDPCallback(defaultParams);
+
+          expect(mockCreateUser).not.toHaveBeenCalled();
+          expect(mockAddIDPLink).not.toHaveBeenCalled();
+          expect(mockCreateNewSessionFromIdpIntent).not.toHaveBeenCalled();
+          expect(result.redirect).toContain("/idp/google/failure?");
+          expect(new URLSearchParams(result.redirect!.split("?")[1]).get("error")).toBe("email_unverified");
+          expect(result.redirect).not.toContain("victim");
+        },
+      );
+
+      test("creates the account when the IDP reports the email as verified", async () => {
+        mockRetrieveIDPIntent.mockResolvedValue(intentWithVerification({ case: "isVerified", value: true }));
+        mockCreateUser.mockResolvedValue({ id: "newuser123" });
+
+        const result = await processIDPCallback(defaultParams);
+
+        expect(mockCreateUser).toHaveBeenCalledOnce();
+        expect(result.redirect).toBe("https://app.example.com/success");
+      });
+    });
+
     test("should auto-create user from the new create_user action including metadata", async () => {
       const metadata = [{ key: "role", value: new Uint8Array([1, 2, 3]) }];
       mockRetrieveIDPIntent.mockResolvedValue({

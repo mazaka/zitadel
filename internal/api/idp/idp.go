@@ -52,13 +52,14 @@ const (
 	sloPath         = idpPrefix + "/saml/slo"
 	jwtPath         = "/jwt"
 
-	paramIntentID         = "id"
-	paramToken            = "token"
-	paramUserID           = "user"
-	paramError            = "error"
-	paramErrorDescription = "error_description"
-	varIDPID              = "idpid"
-	paramInternalUI       = "internalUI"
+	paramIntentID   = "id"
+	paramToken      = "token"
+	paramUserID     = "user"
+	paramError      = "error"
+	varIDPID        = "idpid"
+	paramInternalUI = "internalUI"
+
+	errorCodeIDP = "idp_error"
 )
 
 type Handler struct {
@@ -423,7 +424,7 @@ func (h *Handler) handleCallback(w http.ResponseWriter, r *http.Request) {
 	if data.Error != "" {
 		cmdErr := h.commands.FailIDPIntent(ctx, intent, reason(data.Error, data.ErrorDescription))
 		logging.WithFields("intent", intent.AggregateID).OnError(cmdErr).Error("failed to push failed event on idp intent")
-		redirectToFailureURL(w, r, intent, data.Error, data.ErrorDescription)
+		redirectToFailureURL(w, r, intent, providerErrorCode(data.Error))
 		return
 	}
 
@@ -539,25 +540,34 @@ func redirectToSuccessURL(w http.ResponseWriter, r *http.Request, intent *comman
 }
 
 func redirectToFailureURLErr(w http.ResponseWriter, r *http.Request, i *command.IDPIntentWriteModel, err error) {
-	msg := err.Error()
-	var description string
+	logging.WithFields("intent", i.AggregateID).WithError(err).Warn("idp intent failed")
+	code := errorCodeIDP
 	zErr := new(zerrors.ZitadelError)
-	if errors.As(err, &zErr) {
-		msg = zErr.GetID()
-		description = zErr.GetMessage() // TODO: i18n?
+	if errors.As(err, &zErr) && zErr.GetID() != "" {
+		code = zErr.GetID()
 	}
-	redirectToFailureURL(w, r, i, msg, description)
+	redirectToFailureURL(w, r, i, code)
 }
 
-func redirectToFailureURL(w http.ResponseWriter, r *http.Request, i *command.IDPIntentWriteModel, err, description string) {
+// providerErrorCode only passes on the codes the login tells apart: the value comes from the request.
+func providerErrorCode(err string) string {
+	switch err {
+	case "access_denied", "user_cancelled_authorize":
+		return err
+	default:
+		return errorCodeIDP
+	}
+}
+
+// redirectToFailureURL gets a fixed code only: the URL is visible to the user and ends up in histories and logs.
+func redirectToFailureURL(w http.ResponseWriter, r *http.Request, i *command.IDPIntentWriteModel, code string) {
 	if checkErr := i.CheckRedirectURL(r.Context(), i.FailureURL); checkErr != nil {
 		http.Error(w, checkErr.Error(), http.StatusBadRequest)
 		return
 	}
 	queries := i.FailureURL.Query()
 	queries.Set(paramIntentID, i.AggregateID)
-	queries.Set(paramError, err)
-	queries.Set(paramErrorDescription, description)
+	queries.Set(paramError, code)
 	i.FailureURL.RawQuery = queries.Encode()
 	http.Redirect(w, r, i.FailureURL.String(), http.StatusFound)
 }

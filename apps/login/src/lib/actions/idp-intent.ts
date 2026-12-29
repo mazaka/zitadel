@@ -1,5 +1,6 @@
 "use server";
 
+import { isEmailVerificationRequired } from "@/lib/asncy/email-policy";
 import { checkIdpAccess, decideAutoLink } from "@/lib/asncy/idp-policy";
 import { placeholderProfile } from "@/lib/asncy/profile";
 import { ACCOUNT_UNVERIFIED_ERROR } from "@/lib/idp-errors";
@@ -631,6 +632,16 @@ async function handleAutoCreation(ctx: IDPHandlerContext): Promise<IDPHandlerRes
   const { organization, provider } = ctx.params;
 
   if (options?.isAutoCreation && ctx.allowRegister && createUserData) {
+    const verification = createUserData.email?.verification;
+    const emailVerified = verification?.case === "isVerified" && verification.value;
+
+    // The link of an account created for someone else's address would survive that person taking it over.
+    if (isEmailVerificationRequired() && !emailVerified) {
+      logger.warn("Auto-creation refused: the IDP did not report the email as verified");
+      const params = buildRedirectParams({ error: "email_unverified" });
+      return { redirect: `/idp/${provider}/failure?${params}` };
+    }
+
     const orgToRegisterOn = await resolveOrganizationForUser({
       organization,
       createUserData,
