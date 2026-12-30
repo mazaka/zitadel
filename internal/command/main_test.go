@@ -318,6 +318,13 @@ func newMockPermissionCheckNotAllowed() domain.PermissionCheck {
 	}
 }
 
+// newMockPermissionCheckNoMembership answers like the real check for users without any membership.
+func newMockPermissionCheckNoMembership() domain.PermissionCheck {
+	return func(ctx context.Context, permission, orgID, resourceID string) (err error) {
+		return zerrors.ThrowNotFound(nil, "AUTHZ-cdgFk", "membership not found")
+	}
+}
+
 func newMockProjectPermissionCheckAllowed() domain.ProjectPermissionCheck {
 	return func(ctx context.Context, clientID, userID string) (err error) {
 		return nil

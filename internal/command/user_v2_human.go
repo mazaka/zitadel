@@ -296,11 +296,15 @@ func (c *Commands) ChangeUserHuman(ctx context.Context, human *ChangeHuman, alg 
 	}
 
 	if human.Changed() {
-		// Changing metadata or setting email, resp. phone to verified is only allowed with user write permissions, but not for self-management.
+		// Changing metadata or setting the phone to verified is only allowed with user write permissions, but not for self-management.
 		requireWritePermission := metadataChanged ||
-			(human.Email != nil && (human.Email.Verified || human.Email.ReturnCode)) ||
 			(human.Phone != nil && (human.Phone.Verified || human.Phone.ReturnCode))
-		if err := c.checkPermissionUpdateUser(ctx, existingHuman.ResourceOwner, existingHuman.AggregateID, !requireWritePermission); err != nil {
+		if human.Email != nil || human.Username != nil {
+			err = c.checkPermissionChangeLogin(ctx, existingHuman.ResourceOwner, existingHuman.AggregateID)
+		} else {
+			err = c.checkPermissionUpdateUser(ctx, existingHuman.ResourceOwner, existingHuman.AggregateID, !requireWritePermission)
+		}
+		if err != nil {
 			return err
 		}
 	}

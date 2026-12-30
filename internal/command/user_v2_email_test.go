@@ -1386,6 +1386,72 @@ func TestCommands_changeUserEmailWithGenerator(t *testing.T) {
 			wantErr: zerrors.ThrowPermissionDenied(nil, "AUTHZ-HKJD33", "Errors.PermissionDenied"),
 		},
 		{
+			name: "email change not allowed for self-management",
+			fields: fields{
+				eventstore: expectEventstore(
+					expectFilter(
+						eventFromEventPusher(
+							user.NewHumanAddedEvent(context.Background(),
+								&user.NewAggregate("user1", "org1").Aggregate,
+								"username",
+								"firstname",
+								"lastname",
+								"nickname",
+								"displayname",
+								language.German,
+								domain.GenderUnspecified,
+								"email@test.ch",
+								true,
+							),
+						),
+					),
+				),
+				checkPermission: newMockPermissionCheckNoMembership(),
+				loginPaths:      expectLoginPathsNoCall,
+			},
+			args: args{
+				ctx:        authz.SetCtxData(t.Context(), authz.CtxData{UserID: "user1"}),
+				userID:     "user1",
+				email:      "email-changed@test.ch",
+				returnCode: false,
+				urlTmpl:    "",
+			},
+			wantErr: zerrors.ThrowPermissionDenied(nil, "COMMAND-lG8wn", "Errors.PermissionDenied"),
+		},
+		{
+			name: "email change with URL template not allowed for self-management",
+			fields: fields{
+				eventstore: expectEventstore(
+					expectFilter(
+						eventFromEventPusher(
+							user.NewHumanAddedEvent(context.Background(),
+								&user.NewAggregate("user1", "org1").Aggregate,
+								"username",
+								"firstname",
+								"lastname",
+								"nickname",
+								"displayname",
+								language.German,
+								domain.GenderUnspecified,
+								"email@test.ch",
+								true,
+							),
+						),
+					),
+				),
+				checkPermission: newMockPermissionCheckNoMembership(),
+				loginPaths:      expectLoginPathsNoCall,
+			},
+			args: args{
+				ctx:        authz.SetCtxData(t.Context(), authz.CtxData{UserID: "user1"}),
+				userID:     "user1",
+				email:      "email-changed@test.ch",
+				returnCode: false,
+				urlTmpl:    "https://example.com/{{.Code}}",
+			},
+			wantErr: zerrors.ThrowPermissionDenied(nil, "COMMAND-lG8wn", "Errors.PermissionDenied"),
+		},
+		{
 			name: "email changed, URL template",
 			fields: fields{
 				eventstore: expectEventstore(

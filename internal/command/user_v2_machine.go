@@ -55,7 +55,13 @@ func (c *Commands) ChangeUserMachine(ctx context.Context, machine *ChangeMachine
 		return err
 	}
 	// check whether the user has permissions to make this change
-	if err := c.checkPermissionUpdateUser(ctx, existingMachine.ResourceOwner, existingMachine.AggregateID, true); err != nil {
+	// The write model also accepts human accounts, so the username needs the same permission as for humans.
+	if machine.Username != nil {
+		err = c.checkPermissionChangeLogin(ctx, existingMachine.ResourceOwner, existingMachine.AggregateID)
+	} else {
+		err = c.checkPermissionUpdateUser(ctx, existingMachine.ResourceOwner, existingMachine.AggregateID, true)
+	}
+	if err != nil {
 		return err
 	}
 

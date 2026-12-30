@@ -124,6 +124,9 @@ func (s *Server) ListMyUserSessions(ctx context.Context, req *auth_pb.ListMyUser
 }
 
 func (s *Server) UpdateMyUserName(ctx context.Context, req *auth_pb.UpdateMyUserNameRequest) (*auth_pb.UpdateMyUserNameResponse, error) {
+	if err := s.command.CheckPermissionChangeMyLogin(ctx); err != nil {
+		return nil, err
+	}
 	ctxData := authz.GetCtxData(ctx)
 	objectDetails, err := s.command.ChangeUsername(ctx, ctxData.ResourceOwner, ctxData.UserID, req.UserName)
 	if err != nil {
