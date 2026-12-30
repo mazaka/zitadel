@@ -181,5 +181,5 @@ func TestNotificationWorker_Work_codeOutdated(t *testing.T) {
 			assert.NotErrorIs(t, err, new(river.JobCancelError))
 		})
 	}
-	assert.NotNil(t, NewNotificationWorker(WorkerConfig{}, nil, new(NotificationQueries), nil).codeOutdated)
+	assert.NotNil(t, NewNotificationWorker(WorkerConfig{}, nil, new(NotificationQueries), nil, nil).codeOutdated)
 }

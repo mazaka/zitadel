@@ -74,8 +74,9 @@ func generateEmail(
 	}
 	if config.SMTPConfig != nil {
 		message := &messages.Email{
-			Recipients:          []string{recipient},
-			Subject:             data.Subject,
+			Recipients: []string{recipient},
+			// The arguments are escaped for the HTML content, but the subject is plain text.
+			Subject:             html.UnescapeString(data.Subject),
 			Content:             html.UnescapeString(template),
 			Headers:             rule.Headers,
 			TriggeringEventType: triggeringEventType,

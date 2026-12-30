@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strconv"
 	"time"
 
@@ -41,6 +42,7 @@ type NotificationWorker struct {
 	now      nowFunc
 	// codeOutdated is checked before each attempt, the projection only checks before queueing.
 	codeOutdated func(ctx context.Context, request *notification.Request, now time.Time) (bool, error)
+	orgQueries   OrgQueries
 }
 
 // Timeout implements the Timeout-function of [river.Worker].
@@ -130,6 +132,7 @@ func NewNotificationWorker(
 	commands Commands,
 	queries *NotificationQueries,
 	channels types.ChannelChains,
+	orgQueries OrgQueries,
 ) *NotificationWorker {
 	return &NotificationWorker{
 		config:   config,
@@ -139,6 +142,7 @@ func NewNotificationWorker(
 		now:      time.Now,
 
 		codeOutdated: queries.codeOutdated,
+		orgQueries:   orgQueries,
 	}
 }
 
@@ -201,6 +205,13 @@ func (w *NotificationWorker) sendNotificationQueue(ctx context.Context, request 
 	// existing notifications use `OTP` as argument for the code
 	if request.IsOTP {
 		args[OTP] = code
+	}
+	if request.MessageType == domain.InviteUserMessageType && w.orgQueries != nil {
+		orgArgs, err := inviteArgs(ctx, w.orgQueries, request.UserResourceOwner, notifyUser.PreferredLanguage.String())
+		if err != nil {
+			return err
+		}
+		maps.Copy(args, orgArgs)
 	}
 
 	if err = notify(request.URLTemplate, args, request.MessageType, request.UnverifiedNotificationChannel); err != nil {
