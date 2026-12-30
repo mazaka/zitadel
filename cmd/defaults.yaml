@@ -2027,6 +2027,11 @@ InternalAuthZ:
         - "project.role.read"
         - "session.read"
         - "session.delete"
+    - Role: "ORG_ACCOUNT_MANAGER" # accounts of an organization without grants, sessions and policies
+      Permissions:
+        - "user.read"
+        - "user.write"
+        - "user.delete"
     - Role: "ORG_OWNER_VIEWER"
       Permissions:
         - "org.read"
