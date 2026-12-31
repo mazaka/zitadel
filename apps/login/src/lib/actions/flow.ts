@@ -13,8 +13,6 @@ export async function completeFlowOrGetUrl(
   command: FinishFlowCommand & { organization?: string },
   defaultRedirectUri?: string,
 ): Promise<{ redirect: string } | { error: string } | { samlData: { url: string; fields: Record<string, string> } }> {
-  console.log("completeFlowOrGetUrl called with:", command, "defaultRedirectUri:", defaultRedirectUri);
-
   // Complete OIDC/SAML flows directly with server action
   if (
     "sessionId" in command &&
@@ -34,7 +32,7 @@ export async function completeFlowOrGetUrl(
   console.log("completeFlowOrGetUrl: Regular flow, getting next URL");
   // For all other cases, return URL for navigation
   const url = await getNextUrl(command, defaultRedirectUri);
-  console.log("completeFlowOrGetUrl: got Next URL:", url);
+  // The URL can carry the login name, so it is not logged.
   const result = { redirect: url };
   console.log("completeFlowOrGetUrl: got final result");
   return result;

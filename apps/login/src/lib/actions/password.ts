@@ -403,7 +403,7 @@ export async function sendPassword(
     );
   } else {
     // Regular flow (no requestId)
-    logger.info("Password auth: Regular flow with loginName:", { loginName: session.factors.user.loginName });
+    logger.info("Password auth: Regular flow", { sessionId: session.id });
     result = await completeFlowOrGetUrl(
       {
         loginName: session.factors.user.loginName,

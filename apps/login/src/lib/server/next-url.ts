@@ -53,8 +53,6 @@ export async function getNextUrl(
   command: FinishFlowCommand & { organization?: string },
   defaultRedirectUri?: string,
 ): Promise<string> {
-  console.log("getNextUrl called with:", command, "defaultRedirectUri:", defaultRedirectUri);
-
   // ask for consent before the Device Authorization Flow is completed
   if (
     "requestId" in command &&
@@ -72,9 +70,8 @@ export async function getNextUrl(
   // OIDC/SAML flows are now handled by completeAuthFlowAction() server action
   // This function only handles device flows and fallback navigation
 
-  const result = await resolveRedirectUri(command, defaultRedirectUri);
-  console.log("getNextUrl: Resolved redirect URI:", result);
-  return result;
+  // The URL can carry the login name, so it is not logged.
+  return resolveRedirectUri(command, defaultRedirectUri);
 }
 
 /**
@@ -117,6 +114,6 @@ export async function resolveRedirectUri(command: FinishFlowCommand, defaultRedi
 
   // 3. Default signed-in page (relative)
   const result = goToSignedInPage(command);
-  console.log("resolveRedirectUri: Using relative goToSignedInPage result:", result);
+  console.log("resolveRedirectUri: Using relative goToSignedInPage result");
   return result;
 }

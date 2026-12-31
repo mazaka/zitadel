@@ -21,6 +21,7 @@ import {
 import { Code, ConnectError } from "@connectrpc/connect";
 import { create } from "@zitadel/client";
 import { Checks, ChecksSchema, GetSessionResponse } from "@zitadel/proto/zitadel/session/v2/session_service_pb";
+import { UserState } from "@zitadel/proto/zitadel/user/v2/user_pb";
 import {
   RegisterPasskeyResponse,
   VerifyPasskeyRegistrationRequestSchema,
@@ -135,7 +136,8 @@ export async function registerPasskeyLink(
       code: command.code,
     };
 
-    // An unknown user gets the answer of a wrong code.
+    // An unknown user gets the answer of a wrong code. So does a deactivated or locked one: the core
+    // would accept the code, and the passkey would work once the account is active again.
     const userResponse = await getUserByID({ serviceConfig, userId: currentUserId }).catch((error) => {
       if (error instanceof ConnectError && error.code === Code.NotFound) {
         return undefined;
@@ -143,7 +145,7 @@ export async function registerPasskeyLink(
       throw error;
     });
 
-    if (!userResponse?.user) {
+    if (userResponse?.user?.state !== UserState.ACTIVE) {
       return linkInvalid();
     }
   }

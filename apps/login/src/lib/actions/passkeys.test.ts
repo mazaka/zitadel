@@ -1,6 +1,7 @@
 import { registerPasskeyLink, sendPasskey, verifyPasskeyRegistration } from "@/lib/actions/passkeys";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { PasskeysType } from "@zitadel/proto/zitadel/settings/v2/login_settings_pb";
+import { UserState } from "@zitadel/proto/zitadel/user/v2/user_pb";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 // Mock all the dependencies
@@ -790,7 +791,7 @@ describe("registerPasskeyLink", () => {
       const { getUserByID } = await import("@/lib/server/zitadel");
       const { createSessionAndUpdateCookie } = await import("@/lib/server/session-cookie");
       vi.mocked(getUserByID).mockResolvedValue({
-        user: { userId: "user-123", preferredLoginName: "max@zitadel.com" },
+        user: { userId: "user-123", preferredLoginName: "max@zitadel.com", state: UserState.ACTIVE },
       } as any);
       vi.mocked(createSessionAndUpdateCookie).mockResolvedValue({ session: { id: "session-new" } } as any);
     });
@@ -846,6 +847,17 @@ describe("registerPasskeyLink", () => {
       expect(empty).toEqual(known);
       expect(createSessionAndUpdateCookie).not.toHaveBeenCalled();
     });
+
+    test.each([UserState.INACTIVE, UserState.LOCKED])(
+      "registers no passkey for an account that is not active (state %s)",
+      async (state) => {
+        const { getUserByID } = await import("@/lib/server/zitadel");
+        vi.mocked(getUserByID).mockResolvedValue({ user: { userId: "user-123", state } } as any);
+
+        expect(await registerPasskeyLink(codeCommand)).toEqual({ error: "set.errors.linkInvalid" });
+        expect(mockRegisterPasskey).not.toHaveBeenCalled();
+      },
+    );
 
     test("does not report a failed user lookup as an invalid link", async () => {
       const { getUserByID } = await import("@/lib/server/zitadel");
