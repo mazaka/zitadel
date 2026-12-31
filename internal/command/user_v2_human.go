@@ -138,7 +138,7 @@ func (c *Commands) AddUserHuman(ctx context.Context, organizationID string, huma
 	}
 	// check for permission to create user on organizationID
 	if !human.Register {
-		if err := c.checkPermissionUpdateUser(ctx, organizationID, human.ID, true); err != nil {
+		if err := c.checkPermissionChangeLogin(ctx, organizationID, human.ID); err != nil {
 			return err
 		}
 	}

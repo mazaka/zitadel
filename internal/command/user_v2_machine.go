@@ -55,8 +55,8 @@ func (c *Commands) ChangeUserMachine(ctx context.Context, machine *ChangeMachine
 		return err
 	}
 	// check whether the user has permissions to make this change
-	// The write model also accepts human accounts, so the username needs the same permission as for humans.
-	if machine.Username != nil {
+	// Changing the username or metadata is only allowed with user write permissions, but not for self-management.
+	if machine.Username != nil || len(machine.Metadata) > 0 {
 		err = c.checkPermissionChangeLogin(ctx, existingMachine.ResourceOwner, existingMachine.AggregateID)
 	} else {
 		err = c.checkPermissionUpdateUser(ctx, existingMachine.ResourceOwner, existingMachine.AggregateID, true)

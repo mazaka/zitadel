@@ -95,7 +95,7 @@ func TestCommandSide_ChangeUserMachine(t *testing.T) {
 			},
 		},
 		{
-			name: "change username of a reactivated human (self-management), not allowed",
+			name: "change username after a state change (self-management), not allowed",
 			fields: fields{
 				eventstore: expectEventstore(
 					expectFilter(
@@ -433,6 +433,29 @@ func TestCommandSide_ChangeUserMachine(t *testing.T) {
 			res: res{
 				want: &domain.ObjectDetails{
 					ResourceOwner: "org1",
+				},
+			},
+		},
+		{
+			name: "change machine metadata (self-management), not allowed",
+			fields: fields{
+				eventstore: expectEventstore(
+					expectFilter(
+						eventFromEventPusher(userAddedEvent),
+					),
+				),
+				checkPermission: newMockPermissionCheckNoMembership(),
+			},
+			args: args{
+				ctx:   authz.NewMockContext("instance1", "org1", "user1"),
+				orgID: "org1",
+				machine: &ChangeMachine{
+					Metadata: []*domain.Metadata{{Key: "key1", Value: []byte("value1")}},
+				},
+			},
+			res: res{
+				err: func(err error) bool {
+					return errors.Is(err, zerrors.ThrowPermissionDenied(nil, "COMMAND-lG8wn", "Errors.PermissionDenied"))
 				},
 			},
 		},

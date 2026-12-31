@@ -56,6 +56,13 @@ func TestCommands_checkPermissionChangeLogin(t *testing.T) {
 			})(t)}
 			assert.ErrorIs(t, c.checkPermissionChangeLogin(ctx, tt.resourceOwner, tt.userID), tt.wantErr)
 		})
+		t.Run("create user: "+tt.name, func(t *testing.T) {
+			c := &Commands{checkPermission: mockDomainPermissionChecks(expectedCheck{
+				ctx: ctx, permission: domain.PermissionUserWrite,
+				resourceOwner: tt.resourceOwner, resourceID: tt.userID, err: tt.checkErr,
+			})(t)}
+			assert.ErrorIs(t, c.NewPermissionCheckCreateUser(ctx)(tt.resourceOwner, tt.userID), tt.wantErr)
+		})
 	}
 }
 

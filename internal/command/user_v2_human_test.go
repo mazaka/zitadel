@@ -480,6 +480,60 @@ func TestCommandSide_AddUserHuman(t *testing.T) {
 			},
 		},
 		{
+			name: "add human with own user ID, no permission",
+			fields: fields{
+				eventstore:      expectEventstore(),
+				checkPermission: newMockPermissionCheckNoMembership(),
+				loginPaths:      expectLoginPathsNoCall,
+			},
+			args: args{
+				ctx:   authz.NewMockContext("instance1", "org1", "user1"),
+				orgID: "org1",
+				human: &AddHuman{
+					ID:                "user1",
+					Username:          "username",
+					FirstName:         "firstname",
+					LastName:          "lastname",
+					Email:             Email{Address: "email@test.ch"},
+					PreferredLanguage: language.English,
+				},
+				secretGenerator: GetMockSecretGenerator(t),
+				codeAlg:         crypto.CreateMockEncryptionAlg(gomock.NewController(t)),
+			},
+			res: res{
+				err: func(err error) bool {
+					return errors.Is(err, zerrors.ThrowPermissionDenied(nil, "COMMAND-lG8wn", "Errors.PermissionDenied"))
+				},
+			},
+		},
+		{
+			name: "add human with own user ID in another organization, no permission",
+			fields: fields{
+				eventstore:      expectEventstore(),
+				checkPermission: newMockPermissionCheckNoMembership(),
+				loginPaths:      expectLoginPathsNoCall,
+			},
+			args: args{
+				ctx:   authz.NewMockContext("instance1", "org1", "user1"),
+				orgID: "org2",
+				human: &AddHuman{
+					ID:                "user1",
+					Username:          "username",
+					FirstName:         "firstname",
+					LastName:          "lastname",
+					Email:             Email{Address: "email@test.ch"},
+					PreferredLanguage: language.English,
+				},
+				secretGenerator: GetMockSecretGenerator(t),
+				codeAlg:         crypto.CreateMockEncryptionAlg(gomock.NewController(t)),
+			},
+			res: res{
+				err: func(err error) bool {
+					return errors.Is(err, zerrors.ThrowPermissionDenied(nil, "COMMAND-lG8wn", "Errors.PermissionDenied"))
+				},
+			},
+		},
+		{
 			name: "add human (email not verified, no password), ok (init code)",
 			fields: fields{
 				eventstore: expectEventstore(
