@@ -1,6 +1,7 @@
 "use server";
 
 import { completeFlowOrGetUrl } from "@/lib/actions/flow";
+import { continueWithExistingAccount, isAccountExistsError } from "@/lib/asncy/existing-account";
 import { checkIdpAccess } from "@/lib/asncy/idp-policy";
 import { setRegistrationProofCookie } from "@/lib/asncy/registration-proof";
 import { getBindingIdCookie } from "@/lib/server/fingerprint";
@@ -63,6 +64,35 @@ type RegisterUserCommand = {
   requestId?: string;
 };
 
+type FlowResult = { error: string } | { redirect: string } | { samlData: { url: string; fields: Record<string, string> } };
+
+/** Creates the account. If the address already has one, the result leads to the sign-in instead. */
+async function addUserOrContinue({
+  email,
+  password,
+  organization,
+  requestId,
+}: RegisterUserCommand): Promise<{ userId: string } | FlowResult> {
+  const { serviceConfig } = getServiceConfig(await headers());
+
+  try {
+    const { userId } = await addHumanUser({ serviceConfig, email, password: password || undefined, organization });
+    return { userId };
+  } catch (error) {
+    if (isAccountExistsError(error)) {
+      const next = await continueWithExistingAccount({ email, organization, requestId });
+      if (next) {
+        return next as FlowResult;
+      }
+    } else {
+      logger.error("Failed to create user", { error });
+    }
+  }
+
+  const t = await getTranslations("register");
+  return { error: t("errors.couldNotCreateUser") };
+}
+
 export type RegisterUserResponse = {
   userId: string;
   sessionId: string;
@@ -89,22 +119,14 @@ export async function registerUser(
     return { error: t("errors.localAuthenticationNotAllowed") };
   }
 
-  const addResponse = await addHumanUser({
-    serviceConfig,
-    email: command.email,
-    password: command.password ? command.password : undefined,
-    organization: command.organization,
-  }).catch((error) => {
-    logger.error("Failed to create user", { error });
-    return null;
-  });
+  const added = await addUserOrContinue(command);
 
-  if (!addResponse) {
-    return { error: t("errors.couldNotCreateUser") };
+  if (!("userId" in added)) {
+    return added;
   }
 
   let checkPayload: any = {
-    user: { search: { case: "userId", value: addResponse.userId } },
+    user: { search: { case: "userId", value: added.userId } },
   };
 
   if (command.password) {
@@ -265,11 +287,16 @@ export async function registerUserAndLinkToIDP(
     return { error: t("errors.registerNotAllowed") };
   }
 
-  const addUserResponse = await addHumanUser({
-    serviceConfig,
+  // An existing account is not linked: the typed email does not prove that it belongs to this person.
+  const added = await addUserOrContinue({
     email: command.email,
     organization: command.organization,
+    requestId: command.requestId,
   });
+
+  if (!("userId" in added)) {
+    return added;
+  }
 
   const idpLink = await addIDPLink({
     serviceConfig,
@@ -278,7 +305,7 @@ export async function registerUserAndLinkToIDP(
       userId: idpInformation.userId,
       userName: idpInformation.userName || command.idpUserName,
     },
-    userId: addUserResponse.userId,
+    userId: added.userId,
   });
 
   if (!idpLink) {
@@ -287,7 +314,7 @@ export async function registerUserAndLinkToIDP(
 
   const session = await createSessionForIdpAndUpdateCookie({
     requestId: command.requestId,
-    userId: addUserResponse.userId, // the user we just created
+    userId: added.userId, // the user we just created
     idpIntent: command.idpIntent,
     lifetime: loginSettings?.externalLoginCheckLifetime,
   });
@@ -296,7 +323,7 @@ export async function registerUserAndLinkToIDP(
     return { error: t("errors.couldNotCreateSession") };
   }
 
-  const userResponse = await getUserByID({ serviceConfig, userId: addUserResponse.userId });
+  const userResponse = await getUserByID({ serviceConfig, userId: added.userId });
   const humanUser = userResponse.user?.type.case === "human" ? userResponse.user.type.value : undefined;
 
   // The email was typed, not confirmed by the IdP.

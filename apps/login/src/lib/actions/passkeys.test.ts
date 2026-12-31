@@ -815,6 +815,65 @@ describe("registerPasskeyLink", () => {
       expect(result).toEqual({ error: "set.errors.linkInvalid" });
     });
 
+    test("creates the session only after the code was accepted", async () => {
+      const { createSessionAndUpdateCookie } = await import("@/lib/server/session-cookie");
+      mockRegisterPasskey.mockResolvedValue({ passkeyId: "passkey-1" });
+
+      await registerPasskeyLink(codeCommand);
+
+      expect(createSessionAndUpdateCookie).toHaveBeenCalledTimes(1);
+      expect(createSessionAndUpdateCookie).toHaveBeenCalledWith(
+        expect.objectContaining({ checks: { user: { search: { case: "userId", value: "user-123" } } } }),
+      );
+      expect(mockRegisterPasskey.mock.invocationCallOrder[0]).toBeLessThan(
+        vi.mocked(createSessionAndUpdateCookie).mock.invocationCallOrder[0],
+      );
+    });
+
+    test("answers a rejected code alike for known and unknown users, without a session", async () => {
+      const { getUserByID } = await import("@/lib/server/zitadel");
+      const { createSessionAndUpdateCookie } = await import("@/lib/server/session-cookie");
+      mockRegisterPasskey.mockRejectedValue(new ConnectError("Errors.User.Code.Invalid", Code.InvalidArgument));
+
+      const known = await registerPasskeyLink(codeCommand);
+      vi.mocked(getUserByID).mockRejectedValueOnce(new ConnectError("Errors.User.NotFound", Code.NotFound));
+      const unknown = await registerPasskeyLink(codeCommand);
+      vi.mocked(getUserByID).mockResolvedValueOnce({} as any);
+      const empty = await registerPasskeyLink(codeCommand);
+
+      expect(known).toEqual({ error: "set.errors.linkInvalid" });
+      expect(unknown).toEqual(known);
+      expect(empty).toEqual(known);
+      expect(createSessionAndUpdateCookie).not.toHaveBeenCalled();
+    });
+
+    test("does not report a failed user lookup as an invalid link", async () => {
+      const { getUserByID } = await import("@/lib/server/zitadel");
+      const unavailable = new ConnectError("unavailable", Code.Unavailable);
+      vi.mocked(getUserByID).mockRejectedValueOnce(unavailable);
+
+      await expect(registerPasskeyLink(codeCommand)).rejects.toBe(unavailable);
+    });
+
+    test("continues without a session if it cannot be created, and logs no personal data", async () => {
+      const { createSessionAndUpdateCookie } = await import("@/lib/server/session-cookie");
+      const { logger } = await import("@/lib/server/logger");
+      const write = vi.spyOn(logger.transports[0], "log" as any).mockImplementation((_info: any, next: any) => next?.());
+      mockRegisterPasskey.mockResolvedValue({ passkeyId: "passkey-1" });
+      vi.mocked(createSessionAndUpdateCookie).mockRejectedValue(
+        new ConnectError("failed for max@zitadel.com", Code.Unavailable),
+      );
+
+      const result = await registerPasskeyLink({ ...codeCommand, code: "SECRETCODE" });
+
+      expect(result).toEqual({ passkeyId: "passkey-1", registrationProof: "proof:user-123:passkey-1" });
+      const logged = JSON.stringify(write.mock.calls.map(([info]) => info));
+      write.mockRestore();
+      expect(logged).toContain("user-123");
+      expect(logged).not.toContain("max@zitadel.com");
+      expect(logged).not.toContain("SECRETCODE");
+    });
+
     test("does not blame the code for other errors", async () => {
       const unavailable = new ConnectError("unavailable", Code.Unavailable);
       mockRegisterPasskey.mockRejectedValue(unavailable);

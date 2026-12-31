@@ -20,7 +20,6 @@ import {
 } from "@/lib/server/zitadel";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { create } from "@zitadel/client";
-import { Session } from "@zitadel/proto/zitadel/session/v2/session_pb";
 import { Checks, ChecksSchema, GetSessionResponse } from "@zitadel/proto/zitadel/session/v2/session_service_pb";
 import {
   RegisterPasskeyResponse,
@@ -49,6 +48,29 @@ type RegisterPasskeyCommand = {
   codeId?: string;
 };
 
+async function linkInvalid(): Promise<{ error: string }> {
+  const t = await getTranslations("passkey");
+  return { error: t("set.errors.linkInvalid") };
+}
+
+/**
+ * Lets the sign-in continue after the passkey registration. Only call it once the emailed code was
+ * accepted. The code is used up by then, so a failure must not stop the registration.
+ */
+async function startSessionAfterCode(userId: string): Promise<void> {
+  try {
+    await createSessionAndUpdateCookie({
+      checks: create(ChecksSchema, { user: { search: { case: "userId", value: userId } } }),
+      requestId: undefined,
+    });
+  } catch (error) {
+    logger.warn("Could not create a session after the passkey code was accepted", {
+      userId,
+      grpcCode: error instanceof ConnectError ? error.code : undefined,
+    });
+  }
+}
+
 export async function registerPasskeyLink(
   command: RegisterPasskeyCommand,
 ): Promise<(RegisterPasskeyResponse & { registrationProof?: string }) | { error: string }> {
@@ -61,7 +83,6 @@ export async function registerPasskeyLink(
   const host = getPublicHost(_headers);
 
   let session: GetSessionResponse | undefined;
-  let createdSession: Session | undefined;
   let currentUserId: string | undefined = undefined;
   let registerCode: { id: string; code: string } | undefined = undefined;
 
@@ -114,31 +135,16 @@ export async function registerPasskeyLink(
       code: command.code,
     };
 
-    // Check if user exists
-    const userResponse = await getUserByID({ serviceConfig, userId: currentUserId });
-
-    if (!userResponse || !userResponse.user) {
-      return { error: "User not found" };
-    }
-
-    // Create a session for the user to continue the flow after passkey registration
-    const checks = create(ChecksSchema, {
-      user: {
-        search: {
-          case: "loginName",
-          value: userResponse.user.preferredLoginName,
-        },
-      },
+    // An unknown user gets the answer of a wrong code.
+    const userResponse = await getUserByID({ serviceConfig, userId: currentUserId }).catch((error) => {
+      if (error instanceof ConnectError && error.code === Code.NotFound) {
+        return undefined;
+      }
+      throw error;
     });
 
-    const result = await createSessionAndUpdateCookie({
-      checks,
-      requestId: undefined, // No requestId in passkey registration context, TODO: consider if needed
-    });
-    createdSession = result.session;
-
-    if (!createdSession) {
-      return { error: "Could not create session" };
+    if (!userResponse?.user) {
+      return linkInvalid();
     }
   }
 
@@ -168,13 +174,13 @@ export async function registerPasskeyLink(
     }
 
     const registrationProof = await createPasskeyRegistrationProof(currentUserId, registration.passkeyId);
+    await startSessionAfterCode(currentUserId);
     return { ...registration, registrationProof };
   } catch (error) {
     // With an emailed code, InvalidArgument means the code is wrong, used already or expired:
     // the server uses up the code when a registration starts.
     if (!command.sessionId && error instanceof ConnectError && error.code === Code.InvalidArgument) {
-      const t = await getTranslations("passkey");
-      return { error: t("set.errors.linkInvalid") };
+      return linkInvalid();
     }
     throw error;
   }

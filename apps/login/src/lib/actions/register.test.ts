@@ -1,5 +1,10 @@
 import { registerUser, registerUserAndLinkToIDP } from "@/lib/actions/register";
+import { Code, ConnectError } from "@zitadel/client";
 import { beforeEach, describe, expect, test, vi } from "vitest";
+
+vi.mock("@/lib/actions/loginname", () => ({
+  sendLoginname: vi.fn(),
+}));
 
 vi.mock("@/lib/server/zitadel", () => ({
   addHumanUser: vi.fn(),
@@ -212,5 +217,79 @@ describe("registerUser without a password", () => {
 
     expect(res.redirect).toMatch(/^\/passkey\/set\?/);
     expect(setUserVerificationCheckCookie).toHaveBeenCalledWith("new-user");
+  });
+});
+
+describe("registration with an address that already has an account", () => {
+  const signIn = { redirect: "/password?loginName=known%40example.com&requestId=oidc_1&organization=org-1" };
+  const known = { email: "known@example.com", organization: "org-1", requestId: "oidc_1" };
+  const exists = (message: string) => new ConnectError(message, Code.AlreadyExists);
+  let zitadel: any;
+  let cookieHelpers: any;
+  let sendLoginname: any;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    zitadel = await import("@/lib/server/zitadel");
+    cookieHelpers = await import("@/lib/server/session-cookie");
+    sendLoginname = vi.mocked((await import("@/lib/actions/loginname")).sendLoginname);
+
+    zitadel.getLoginSettings.mockResolvedValue({
+      allowRegister: true,
+      allowLocalAuthentication: true,
+      allowExternalIdp: true,
+    });
+    zitadel.addHumanUser.mockRejectedValue(exists("User already exists (V3-DKcYh)"));
+    zitadel.getActiveIdentityProviders.mockResolvedValue({ identityProviders: [{ id: "idp-1" }] });
+    zitadel.getIDPByID.mockResolvedValue({ config: { options: { isCreationAllowed: true } } });
+    zitadel.retrieveIDPIntent.mockResolvedValue({
+      idpInformation: { idpId: "idp-1", userId: "external-user", userName: "" },
+    });
+    sendLoginname.mockResolvedValue(signIn);
+  });
+
+  test.each([undefined, "typed-secret"])("continues like a sign-in (password: %s)", async (password) => {
+    expect(await registerUser({ ...known, password })).toEqual(signIn);
+    // exactly these fields: a typed password is never passed on
+    expect(sendLoginname.mock.calls).toEqual([
+      [{ loginName: "known@example.com", organization: "org-1", requestId: "oidc_1" }],
+    ]);
+    expect(cookieHelpers.createSessionAndUpdateCookie).not.toHaveBeenCalled();
+  });
+
+  test("does not link the external identity to the existing account", async () => {
+    expect(await registerUserAndLinkToIDP({ ...command, ...known })).toEqual(signIn);
+    expect(zitadel.addIDPLink).not.toHaveBeenCalled();
+    expect(cookieHelpers.createSessionForIdpAndUpdateCookie).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["another database error", exists("An internal error occurred (V3-DKcYh)")],
+    ["an unavailable core", new ConnectError("unavailable", Code.Unavailable)],
+    ["a rejected password", new ConnectError("Password is too short", Code.InvalidArgument)],
+  ])("shows an error for %s", async (_name, error) => {
+    zitadel.addHumanUser.mockRejectedValue(error);
+
+    expect(await registerUser({ ...known, password: "typed-secret" })).toEqual({ error: "errors.couldNotCreateUser" });
+    expect(await registerUserAndLinkToIDP({ ...command, ...known })).toEqual({ error: "errors.couldNotCreateUser" });
+    expect(sendLoginname).not.toHaveBeenCalled();
+  });
+
+  test("shows an error when the sign-in cannot be prepared", async () => {
+    sendLoginname.mockRejectedValue(new ConnectError("unavailable", Code.Unavailable));
+
+    expect(await registerUser(known)).toEqual({ error: "errors.couldNotCreateUser" });
+  });
+
+  test("answers alike for every address while registration is off", async () => {
+    zitadel.getLoginSettings.mockResolvedValue({ allowRegister: false, allowLocalAuthentication: true });
+
+    const taken = await registerUser(known);
+    const free = await registerUser({ ...known, email: "free@example.com" });
+
+    expect(taken).toEqual({ error: "errors.registerNotAllowed" });
+    expect(free).toEqual(taken);
+    expect(zitadel.addHumanUser).not.toHaveBeenCalled();
+    expect(sendLoginname).not.toHaveBeenCalled();
   });
 });
