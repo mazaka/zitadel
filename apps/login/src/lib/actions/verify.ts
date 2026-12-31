@@ -12,6 +12,7 @@ import {
 } from "@/lib/server/zitadel";
 
 import { completeFlowOrGetUrl } from "@/lib/actions/flow";
+import { resolveOwnSession, signInRequiredUrl } from "@/lib/asncy/own-session";
 import { getSessionCookieByLoginName } from "@/lib/server/cookies";
 import { getSetupAuthorizationError } from "@/lib/server/enrollment-guard";
 import { checkMFAFactors } from "@/lib/server/mfa-helper";
@@ -61,25 +62,42 @@ export async function verifyTOTP(code: string, loginName?: string, organization?
 }
 
 type VerifyUserByEmailCommand = {
-  userId: string;
   loginName?: string; // to determine already existing session
   organization?: string;
   code: string;
-  isInvite: boolean;
   requestId?: string;
-};
+} & ({ isInvite: true; userId: string } | { isInvite: false });
 
 export async function sendVerification(command: VerifyUserByEmailCommand) {
   const t = await getTranslations("verify");
   const _headers = await headers();
   const { serviceConfig } = getServiceConfig(_headers);
 
+  let session: Session | undefined;
+  let userId: string;
+
+  if (command.isInvite) {
+    userId = command.userId;
+  } else {
+    // Checked before the code, so a code entered in another browser stays valid and confirms nothing.
+    const own = await resolveOwnSession({
+      serviceConfig,
+      loginName: command.loginName,
+      organization: command.organization,
+    });
+    if (!own.session) {
+      return own.reason === "none" ? { redirect: signInRequiredUrl(command) } : { error: t("errors.couldNotVerifyEmail") };
+    }
+    session = own.session;
+    userId = own.userId;
+  }
+
   const verifyResponse = command.isInvite
-    ? await verifyInviteCode({ serviceConfig, userId: command.userId, verificationCode: command.code }).catch((error) => {
+    ? await verifyInviteCode({ serviceConfig, userId, verificationCode: command.code }).catch((error) => {
         logger.warn("Could not verify invite:", { error });
         return { error: t("errors.couldNotVerifyInvite") };
       })
-    : await verifyEmail({ serviceConfig, userId: command.userId, verificationCode: command.code }).catch((error) => {
+    : await verifyEmail({ serviceConfig, userId, verificationCode: command.code }).catch((error) => {
         logger.warn("Could not verify email:", { error });
         return { error: t("errors.couldNotVerifyEmail") };
       });
@@ -92,8 +110,7 @@ export async function sendVerification(command: VerifyUserByEmailCommand) {
     return { error: t("errors.couldNotVerify") };
   }
 
-  let session: Session | undefined;
-  const userResponse = await getUserByID({ serviceConfig, userId: command.userId });
+  const userResponse = await getUserByID({ serviceConfig, userId });
 
   if (!userResponse || !userResponse.user) {
     return { error: t("errors.couldNotLoadUser") };
@@ -101,10 +118,12 @@ export async function sendVerification(command: VerifyUserByEmailCommand) {
 
   const user = userResponse.user;
 
-  const sessionCookie = await getSessionCookieByLoginName({
-    loginName: command.loginName ?? user.preferredLoginName,
-    organization: command.organization,
-  });
+  const sessionCookie = session
+    ? undefined
+    : await getSessionCookieByLoginName({
+        loginName: command.loginName ?? user.preferredLoginName,
+        organization: command.organization,
+      });
 
   if (sessionCookie) {
     session = await getSession({ serviceConfig, sessionId: sessionCookie.id, sessionToken: sessionCookie.token })
@@ -182,8 +201,8 @@ export async function sendVerification(command: VerifyUserByEmailCommand) {
   if (!session?.factors?.user?.id) {
     const verifySuccessParams = new URLSearchParams({});
 
-    if (command.userId) {
-      verifySuccessParams.set("userId", command.userId);
+    if (userId) {
+      verifySuccessParams.set("userId", userId);
     }
 
     if (("loginName" in command && command.loginName) || user.preferredLoginName) {
@@ -241,17 +260,36 @@ export async function sendVerification(command: VerifyUserByEmailCommand) {
 }
 
 type resendVerifyEmailCommand = {
-  userId: string;
-  isInvite: boolean;
   requestId?: string;
-};
+} & ({ isInvite: true; userId: string } | { isInvite: false; loginName?: string; organization?: string });
 
 /**
- * Always answers the same: whether a mail was sent depends on the state of the user, which is
- * nothing the caller of a public action may learn.
+ * Always answers the same for an invite: whether a mail was sent depends on the state of the user,
+ * which is nothing the caller of a public action may learn. Otherwise the answer only depends on
+ * the session of this browser.
  */
-export async function resendVerification(command: resendVerifyEmailCommand): Promise<{ error?: string }> {
-  await trySendVerification(command);
+export async function resendVerification(
+  command: resendVerifyEmailCommand,
+): Promise<{ redirect: string } | { error?: string }> {
+  if (command.isInvite) {
+    await trySendVerification({ userId: command.userId, isInvite: true, requestId: command.requestId });
+    return {};
+  }
 
+  const { serviceConfig } = getServiceConfig(await headers());
+  const own = await resolveOwnSession({
+    serviceConfig,
+    loginName: command.loginName,
+    organization: command.organization,
+  });
+  if (!own.session) {
+    if (own.reason === "none") {
+      return { redirect: signInRequiredUrl(command) };
+    }
+    const t = await getTranslations("verify");
+    return { error: t("errors.couldNotResendEmail") };
+  }
+
+  await trySendVerification({ userId: own.userId, isInvite: false });
   return {};
 }

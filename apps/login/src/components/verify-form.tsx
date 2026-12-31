@@ -20,7 +20,8 @@ type Inputs = {
 };
 
 type Props = {
-  userId: string;
+  /** only for invites, otherwise the server takes the user from the session of this browser */
+  userId?: string;
   loginName?: string;
   organization?: string;
   code?: string;
@@ -53,11 +54,9 @@ export function VerifyForm({ userId, loginName, organization, requestId, code, i
     setError("");
     setLoading(true);
 
-    const response = await resendVerification({
-      userId,
-      isInvite: isInvite,
-      requestId: requestId,
-    })
+    const response = await resendVerification(
+      isInvite && userId ? { isInvite: true, userId, requestId } : { isInvite: false, loginName, organization, requestId },
+    )
       .catch(() => {
         setError(t("errors.couldNotResendEmail"));
         return;
@@ -65,6 +64,11 @@ export function VerifyForm({ userId, loginName, organization, requestId, code, i
       .finally(() => {
         setLoading(false);
       });
+
+    if (response && "redirect" in response) {
+      handleServerActionResponse(response, router, setError);
+      return;
+    }
 
     if (response && "error" in response && response?.error) {
       setError(response.error);
@@ -90,8 +94,7 @@ export function VerifyForm({ userId, loginName, organization, requestId, code, i
         const response = await runAction(() =>
           sendVerification({
             code: value.code,
-            userId,
-            isInvite: isInvite,
+            ...(isInvite && userId ? { isInvite: true, userId } : { isInvite: false }),
             loginName: loginName,
             organization: organization,
             requestId: requestId,

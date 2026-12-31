@@ -29,10 +29,9 @@ type Inputs =
   | FieldValues;
 
 type Props = {
-  code?: string;
   passwordComplexitySettings: PasswordComplexitySettings;
   loginName: string;
-  /** only known from the reset link or the user's own session, otherwise the server resolves the user from the loginName */
+  /** only known from the user's own session, otherwise the server resolves the user from the loginName */
   userId?: string;
   organization?: string;
   defaultOrganization?: string;
@@ -47,13 +46,12 @@ export function SetPasswordForm({
   requestId,
   loginName,
   userId,
-  code,
   codeRequired,
 }: Props) {
   const { register, handleSubmit, watch, formState } = useForm<Inputs>({
     mode: "onChange",
     defaultValues: {
-      code: code ?? "",
+      code: "",
     },
   });
 

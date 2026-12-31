@@ -1,11 +1,13 @@
 import { Alert } from "@/components/alert";
 import { DynamicTheme } from "@/components/dynamic-theme";
+import { SignInNotice } from "@/components/sign-in-notice";
 import { Translated } from "@/components/translated";
 import { UserAvatar } from "@/components/user-avatar";
 import { VerifyForm } from "@/components/verify-form";
+import { resolveOwnSession } from "@/lib/asncy/own-session";
 import { resolveMailLinkRequestId } from "@/lib/server/mail-request-proof";
 import { getServiceConfig } from "@/lib/server/service-url";
-import { loadMostRecentSession } from "@/lib/server/session";
+import { loadMostRecentSession, SESSION_RESOLUTION_MESSAGE_KEYS } from "@/lib/server/session";
 import { getBrandingSettings, getLoginSettings, searchUsers } from "@/lib/server/zitadel";
 import { LoginSettings } from "@zitadel/proto/zitadel/settings/v2/login_settings_pb";
 import { Metadata } from "next";
@@ -34,6 +36,54 @@ export default async function Page(props: { searchParams: Promise<any> }) {
   const { serviceConfig } = getServiceConfig(_headers);
 
   const branding = await getBrandingSettings({ serviceConfig, organization });
+
+  if (invite !== "true") {
+    const own = await resolveOwnSession({ serviceConfig, loginName, organization });
+
+    // Without an own session the page is the same for every account and names none.
+    return (
+      <DynamicTheme branding={branding}>
+        <div className="flex flex-col space-y-4">
+          <h1>
+            <Translated i18nKey="verify.title" namespace="verify" />
+          </h1>
+          {own.session && (
+            <>
+              <p className="ztdl-p">
+                <Translated i18nKey="verify.description" namespace="verify" />
+              </p>
+              <UserAvatar
+                loginName={own.session.factors?.user?.loginName}
+                displayName={own.session.factors?.user?.displayName}
+                showDropdown
+                searchParams={{ loginName, organization, requestId }}
+              ></UserAvatar>
+            </>
+          )}
+        </div>
+
+        <div className="w-full">
+          {own.session && (
+            <VerifyForm
+              loginName={loginName}
+              organization={organization}
+              isInvite={false}
+              requestId={requestId}
+              submit={false}
+            />
+          )}
+          {own.reason === "none" && <SignInNotice message="verify" organization={organization} requestId={requestId} />}
+          {own.reason === "lookup_failed" && (
+            <div className="py-4">
+              <Alert>
+                <Translated i18nKey={SESSION_RESOLUTION_MESSAGE_KEYS.session_lookup_failed} namespace="error" />
+              </Alert>
+            </div>
+          )}
+        </div>
+      </DynamicTheme>
+    );
+  }
 
   let sessionFactors;
   let id: string | undefined;
@@ -135,7 +185,7 @@ export default async function Page(props: { searchParams: Promise<any> }) {
             organization={organization}
             userId={id}
             code={code}
-            isInvite={invite === "true"}
+            isInvite
             requestId={requestId}
             submit={autoSubmitCode}
           />

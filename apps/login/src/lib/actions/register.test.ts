@@ -29,6 +29,10 @@ vi.mock("@/lib/server/verification-check", () => ({
   setUserVerificationCheckCookie: vi.fn(),
 }));
 
+vi.mock("@/lib/asncy/registration-proof", () => ({
+  setRegistrationProofCookie: vi.fn(),
+}));
+
 vi.mock("@/lib/server/verify-helper", () => ({
   checkEmailVerification: vi.fn(),
   checkMFAFactors: vi.fn(),
@@ -178,6 +182,27 @@ describe("registerUser without a password", () => {
 
     expect(await registerUser(withoutPassword)).toEqual({ redirect: "/verify?loginName=new" });
     expect(setUserVerificationCheckCookie).not.toHaveBeenCalled();
+  });
+
+  test("remembers the registration before the email verification starts", async () => {
+    const { setRegistrationProofCookie } = await import("@/lib/asncy/registration-proof");
+    checkEmailVerification.mockResolvedValueOnce({ redirect: "/verify?loginName=new" });
+
+    await registerUser(withoutPassword);
+
+    expect(setRegistrationProofCookie).toHaveBeenCalledWith("new-user", "session-1");
+    expect(vi.mocked(setRegistrationProofCookie).mock.invocationCallOrder[0]).toBeLessThan(
+      checkEmailVerification.mock.invocationCallOrder[0],
+    );
+  });
+
+  test("a registration with a password needs no proof, its session has a verified factor", async () => {
+    const { setRegistrationProofCookie } = await import("@/lib/asncy/registration-proof");
+    checkEmailVerification.mockResolvedValueOnce({ redirect: "/verify?loginName=new" });
+
+    await registerUser({ ...withoutPassword, password: "secret" });
+
+    expect(setRegistrationProofCookie).not.toHaveBeenCalled();
   });
 
   test("leads to the passkey setup when emails are not verified", async () => {

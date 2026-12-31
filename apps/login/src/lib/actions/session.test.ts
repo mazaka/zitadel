@@ -81,12 +81,6 @@ vi.mock("@/lib/server/host", () => ({
   getPublicHostWithProtocol: vi.fn(() => "https://test.com"),
 }));
 
-vi.mock("@/lib/server/mail-request-proof", () => ({
-  mailLinkRequestParams: vi.fn(async (requestId?: string) =>
-    requestId ? `&requestId=${encodeURIComponent(requestId)}&mailId=MAIL-ID-12ch` : "",
-  ),
-}));
-
 vi.mock("@/lib/actions/loginname", () => ({
   sendLoginname: vi.fn(),
 }));
@@ -678,7 +672,7 @@ describe("server actions resolve the session from the caller's cookie", () => {
       expect(command.lifetime).toEqual({ seconds: BigInt(300), nanos: 0 });
     });
 
-    test("builds the OTP email link and the WebAuthN domain from the request host", async () => {
+    test("drops a link template for the OTP email and takes the WebAuthN domain from the request host", async () => {
       vi.stubEnv("NEXT_PUBLIC_BASE_PATH", "/ui/v2/login");
       cookieHelpers.setSessionAndUpdateCookie.mockResolvedValue(authenticatedSession);
 
@@ -692,33 +686,9 @@ describe("server actions resolve the session from the caller's cookie", () => {
       } as any);
 
       const [command] = cookieHelpers.setSessionAndUpdateCookie.mock.calls[0];
-      expect(command.challenges.otpEmail.deliveryType).toEqual({
-        case: "sendCode",
-        value: {
-          urlTemplate:
-            "https://test.com/ui/v2/login/otp/email?code={{.Code}}&userId={{.UserID}}&sessionId={{.SessionID}}&requestId=oidc_123%26evil%3D1&mailId=MAIL-ID-12ch",
-        },
-      });
+      expect(command.challenges.otpEmail.deliveryType.case).toBe("sendCode");
+      expect(command.challenges.otpEmail.deliveryType.value?.urlTemplate).toBeUndefined();
       expect(command.challenges.webAuthN).toEqual({ domain: "test.com", userVerificationRequirement: 1 });
-    });
-
-    test("keeps the OTP email link within the 200 characters the API accepts for a link template", async () => {
-      const host = await import("@/lib/server/host");
-      vi.mocked(host.getPublicHostWithProtocol).mockReturnValueOnce("https://login.customer-company.example.com");
-      vi.stubEnv("NEXT_PUBLIC_BASE_PATH", "/ui/v2/login");
-      cookieHelpers.setSessionAndUpdateCookie.mockResolvedValue(authenticatedSession);
-
-      await updateOrCreateSession({
-        sessionId: "session-1",
-        requestId: "oidc_V2_329474821345098765",
-        challenges: { otpEmail: {} },
-      } as any);
-
-      const [command] = cookieHelpers.setSessionAndUpdateCookie.mock.calls[0];
-      const { urlTemplate } = command.challenges.otpEmail.deliveryType.value;
-      expect(urlTemplate).toContain("https://login.customer-company.example.com/ui/v2/login/otp/email?");
-      expect(urlTemplate).toContain("&requestId=oidc_V2_329474821345098765&mailId=MAIL-ID-12ch");
-      expect(urlTemplate.length).toBeLessThanOrEqual(200);
     });
 
     describe("no session from a login name while enumeration protection applies", () => {

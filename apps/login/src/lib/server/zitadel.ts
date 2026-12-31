@@ -611,7 +611,7 @@ export async function sendEmailCode({
   urlTemplate,
 }: WithServiceConfig<{
   userId: string;
-  urlTemplate: string;
+  urlTemplate?: string;
 }>) {
   let medium = create(SendEmailCodeRequestSchema, { userId });
 

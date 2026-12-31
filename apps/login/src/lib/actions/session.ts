@@ -13,7 +13,6 @@ import { isEnumerationProtected, loginSettingsLoader } from "@/lib/server/enumer
 import { isClassifiedError } from "@/lib/server/grpc/interceptors/error-classification";
 import { getPublicHost, getPublicHostWithProtocol } from "@/lib/server/host";
 import { createLogger } from "@/lib/server/logger";
-import { mailLinkRequestParams } from "@/lib/server/mail-request-proof";
 import { shouldEnforceMFA } from "@/lib/server/mfa-helper";
 import { passwordChangeRedirect } from "@/lib/server/password-change";
 import { reauthenticate } from "@/lib/server/reauthenticate";
@@ -247,16 +246,14 @@ function pickSecondFactorChecks(checks?: Checks): Checks | undefined {
 }
 
 /**
- * The WebAuthN relying party and the link in the OTP email are always derived from the host this
- * request was served on (the same host that is forwarded to and validated by ZITADEL), never taken
- * from the caller. Otherwise anyone could make ZITADEL send a genuine OTP email whose link points
- * to a host of their choice.
+ * The WebAuthN relying party is always derived from the host this request was served on (the same
+ * host that is forwarded to and validated by ZITADEL), never taken from the caller. The OTP email
+ * states a code only, so a link template of the caller is dropped.
  */
-async function bindChallengesToHost(
+function bindChallengesToHost(
   challenges: RequestChallenges | undefined,
   hostWithProtocol: string,
-  requestId?: string,
-): Promise<RequestChallenges | undefined> {
+): RequestChallenges | undefined {
   if (!challenges) {
     return undefined;
   }
@@ -268,14 +265,9 @@ async function bindChallengesToHost(
   }
 
   if (bound.otpEmail) {
-    const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-    const urlTemplate =
-      `${hostWithProtocol}${basePath}/otp/email?code={{.Code}}&userId={{.UserID}}&sessionId={{.SessionID}}` +
-      (await mailLinkRequestParams(requestId));
-
     bound.otpEmail = {
       ...bound.otpEmail,
-      deliveryType: { case: "sendCode", value: create(RequestChallenges_OTPEmail_SendCodeSchema, { urlTemplate }) },
+      deliveryType: { case: "sendCode", value: create(RequestChallenges_OTPEmail_SendCodeSchema) },
     };
   }
 
@@ -306,7 +298,7 @@ export async function updateOrCreateSession(options: UpdateSessionCommand) {
     return { error: "Could not get host" }; // Technical error, maybe leave or translate if key exists
   }
 
-  const challenges = await bindChallengesToHost(options.challenges, getPublicHostWithProtocol(_headers), requestId);
+  const challenges = bindChallengesToHost(options.challenges, getPublicHostWithProtocol(_headers));
 
   let recentSession = sessionId
     ? await getSessionCookieById({ sessionId })

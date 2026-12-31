@@ -1,21 +1,15 @@
 import { Alert, AlertType } from "@/components/alert";
 import { DynamicTheme } from "@/components/dynamic-theme";
 import { SetPasswordForm } from "@/components/set-password-form";
+import { SignInNotice } from "@/components/sign-in-notice";
 import { Translated } from "@/components/translated";
 import { UserAvatar } from "@/components/user-avatar";
 import { resolveMailLinkRequestId } from "@/lib/server/mail-request-proof";
 import { getServiceConfig } from "@/lib/server/service-url";
 import { loadMostRecentSession } from "@/lib/server/session";
-import {
-  getBrandingSettings,
-  getDefaultOrg,
-  getLoginSettings,
-  getPasswordComplexitySettings,
-  getUserByID,
-} from "@/lib/server/zitadel";
+import { getBrandingSettings, getDefaultOrg, getLoginSettings, getPasswordComplexitySettings } from "@/lib/server/zitadel";
 import { Organization } from "@zitadel/proto/zitadel/org/v2/org_pb";
 import { Session } from "@zitadel/proto/zitadel/session/v2/session_pb";
-import { User } from "@zitadel/proto/zitadel/user/v2/user_pb";
 import { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { headers } from "next/headers";
@@ -34,9 +28,10 @@ export default async function Page(props: { searchParams: Promise<Record<string 
     requestId: rawSearchParams.requestId,
     mailId: rawSearchParams.mailId,
   });
-  const searchParams: typeof rawSearchParams = { ...rawSearchParams, requestId };
 
-  let { userId, loginName, organization, code, initial } = searchParams;
+  // A user ID or a code in the URL is ignored: the code is typed in where the reset was started.
+  const { loginName, organization, initial } = rawSearchParams;
+  const searchParams = { loginName, organization, initial, requestId };
 
   const _headers = await headers();
   const { serviceConfig } = getServiceConfig(_headers);
@@ -85,14 +80,21 @@ export default async function Page(props: { searchParams: Promise<Record<string 
     );
   }
 
-  // With only a loginName the user is not looked up here: the page would have to hand the
-  // result to the browser. changePassword resolves the user from the loginName on submit.
-  let user: User | undefined;
-  if (userId) {
-    const userResponse = await getUserByID({ serviceConfig, userId });
-    user = userResponse.user;
+  if (!loginName) {
+    return (
+      <DynamicTheme branding={branding}>
+        <div className="flex flex-col space-y-4">
+          <h1>
+            <Translated i18nKey="set.title" namespace="password" />
+          </h1>
+        </div>
+        <SignInNotice message="passwordReset" organization={organization} requestId={requestId} />
+      </DynamicTheme>
+    );
   }
 
+  // The user is not looked up here: the page would have to hand the result to the browser.
+  // changePassword resolves the user from the loginName on submit.
   return (
     <DynamicTheme branding={branding}>
       <div className="flex flex-col space-y-4">
@@ -103,27 +105,18 @@ export default async function Page(props: { searchParams: Promise<Record<string 
           <Translated i18nKey="set.description" namespace="password" />
         </p>
 
-        {/* Only warn when there is neither a loginName nor a userId to continue with.
-            A missing session is expected here: the set/reset flow works via code +
-            userId, and under enumeration protection no session exists by design. */}
-        {!loginName && !userId && (
-          <div className="py-4">
-            <Alert>
-              <Translated i18nKey="unknownContext" namespace="error" />
-            </Alert>
-          </div>
-        )}
-
+        {/* A missing session is expected here: the reset works via code and loginName, and under
+            enumeration protection no session exists by design. */}
         {session ? (
           <UserAvatar
-            loginName={loginName ?? session.factors?.user?.loginName}
+            loginName={loginName}
             displayName={session.factors?.user?.displayName}
             showDropdown
             searchParams={searchParams}
           ></UserAvatar>
-        ) : loginName ? (
+        ) : (
           <UserAvatar loginName={loginName} displayName={loginName} showDropdown searchParams={searchParams}></UserAvatar>
-        ) : null}
+        )}
       </div>
 
       <div className="w-full">
@@ -133,11 +126,10 @@ export default async function Page(props: { searchParams: Promise<Record<string 
           </Alert>
         )}
 
-        {passwordComplexity && (loginName ?? user?.preferredLoginName) ? (
+        {passwordComplexity ? (
           <SetPasswordForm
-            code={code}
-            userId={userId ?? session?.factors?.user?.id}
-            loginName={loginName ?? (user?.preferredLoginName as string)}
+            userId={session?.factors?.user?.id}
+            loginName={loginName}
             requestId={requestId}
             organization={organization}
             defaultOrganization={defaultOrganization}

@@ -8,8 +8,7 @@ import { cookies } from "next/headers";
 
 const logger = createLogger("mail-request-proof");
 
-// Covers the default lifetime of the password reset and e-mail verification codes. The login can't
-// read the configured lifetimes; a link opened later still works, but continues without the request.
+// Only invites have a link. One opened later still works, but continues without the request.
 export const MAIL_REQUEST_PROOF_MAX_AGE_SECONDS = 3600; // 1 hour
 
 // Lists the mails this browser asked for that carry a request, each with its proof (see

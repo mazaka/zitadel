@@ -5,9 +5,7 @@ import { isAllowedLoginName } from "@/lib/server/auth-utils";
 import { getSessionCookieById, getSessionCookieByLoginName } from "@/lib/server/cookies";
 import { isEnumerationProtected, loginSettingsLoader, waitUntilElapsed } from "@/lib/server/enumeration-protection";
 import { isClassifiedError } from "@/lib/server/grpc/interceptors/error-classification";
-import { getPublicHostWithProtocol } from "@/lib/server/host";
 import { createLogger } from "@/lib/server/logger";
-import { mailLinkRequestParams } from "@/lib/server/mail-request-proof";
 import { recordAuthAttempt, recordAuthFailure, recordAuthSuccess } from "@/lib/server/metrics";
 import { hasRecentlyPassedRequiredSecondFactor } from "@/lib/server/mfa-helper";
 import { loadPasswordChangeState } from "@/lib/server/password-change";
@@ -48,7 +46,7 @@ type ResetPasswordCommand = {
   requestId?: string;
 };
 
-// Long enough to cover sending the reset link, so a protected request takes the same time whether or not a link was sent.
+// Long enough to cover sending the reset code, so a protected request takes the same time whether or not a code was sent.
 const PROTECTED_RESET_DURATION_MS = 2000;
 // Covers a failed attempt to set a password by login name.
 const PROTECTED_SET_DURATION_MS = 1000;
@@ -59,13 +57,6 @@ export async function resetPassword(command: ResetPasswordCommand): Promise<{ er
   const { serviceConfig } = getServiceConfig(_headers);
 
   const t = await getTranslations("password");
-
-  // Resolved before the user is looked up: it may set the binding id cookie, which must not depend
-  // on whether the user exists.
-  const requestParams = await mailLinkRequestParams(command.requestId);
-
-  // Get the original host that the user sees with protocol
-  const hostWithProtocol = await getPublicHostWithProtocol(_headers);
 
   const loadLoginSettings = loginSettingsLoader(serviceConfig);
   const loginSettings = await loadLoginSettings(command.organization ?? command.defaultOrganization);
@@ -85,7 +76,7 @@ export async function resetPassword(command: ResetPasswordCommand): Promise<{ er
   });
 
   // While enumeration protection applies, the caller gets the same empty answer after the same
-  // time, whether a link was sent, the user is unknown or sending failed.
+  // time, whether a code was sent, the user is unknown or sending failed.
   const done = async (sent: boolean) => {
     if (ignoreUnknownUsernames) {
       await waitUntilElapsed(start, PROTECTED_RESET_DURATION_MS);
@@ -124,19 +115,10 @@ export async function resetPassword(command: ResetPasswordCommand): Promise<{ er
     return ignoreUnknownUsernames ? done(false) : { error: t("errors.passwordResetNotAllowed") };
   }
 
-  const userId = user.userId;
-  const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-
-  const sent = await passwordReset({
-    serviceConfig,
-    userId,
-    urlTemplate:
-      `${hostWithProtocol}${basePath}/password/set?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}` +
-      requestParams,
-  })
+  const sent = await passwordReset({ serviceConfig, userId: user.userId })
     .then(() => true)
     .catch((error) => {
-      logger.warn("Could not send password reset link", { error });
+      logger.warn("Could not send password reset code", { error });
       return false;
     });
 

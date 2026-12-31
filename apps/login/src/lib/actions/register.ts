@@ -2,6 +2,7 @@
 
 import { completeFlowOrGetUrl } from "@/lib/actions/flow";
 import { checkIdpAccess } from "@/lib/asncy/idp-policy";
+import { setRegistrationProofCookie } from "@/lib/asncy/registration-proof";
 import { getBindingIdCookie } from "@/lib/server/fingerprint";
 import { isIdpFlowProofValid } from "@/lib/server/idp-flow-proof";
 import { createLogger } from "@/lib/server/logger";
@@ -140,6 +141,10 @@ export async function registerUser(
   }
 
   const humanUser = userResponse.user.type.case === "human" ? userResponse.user.type.value : undefined;
+
+  if (!command.password) {
+    await setRegistrationProofCookie(session.factors.user.id, session.id);
+  }
 
   // Without a password, the verification continues with the choice of a sign-in method.
   const emailVerificationCheck = await checkEmailVerification(
