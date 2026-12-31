@@ -22,6 +22,7 @@ type TemplateData struct {
 	Text            string `json:"text,omitempty"`
 	URL             string `json:"url,omitempty"`
 	ButtonText      string `json:"buttonText,omitempty"`
+	Code            string `json:"code,omitempty"`
 	PrimaryColor    string `json:"primaryColor,omitempty"`
 	BackgroundColor string `json:"backgroundColor,omitempty"`
 	FontColor       string `json:"fontColor,omitempty"`

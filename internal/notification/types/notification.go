@@ -94,17 +94,31 @@ func SendEmail(
 		}
 		args = mapNotifyUserToArgs(user, args)
 		sanitizeArgsForHTML(args)
-		url, err := urlFromTemplate(urlTmpl, args)
+		code, isCodeEmail, err := codeOfEmail(messageType, args)
 		if err != nil {
 			return err
 		}
+		var url string
+		if !isCodeEmail {
+			url, err = urlFromTemplate(urlTmpl, args)
+			if err != nil {
+				return err
+			}
+		}
 		data := GetTemplateData(ctx, translator, args, url, messageType, user.PreferredLanguage.String(), colors)
+		// the template of the instance or organization has a button, which these emails must not contain
+		content := mailhtml
+		if isCodeEmail {
+			content = templates.CodeTemplate
+			data.Code = code
+			data.ButtonText = ""
+		}
 		if rule.RestrictCustomHTML {
 			// The texts contain the custom message texts of the instance / org with the already escaped arguments.
 			// Only the texts are restricted, the arguments remain escaped and are never rendered.
 			data.RestrictHTML()
 		}
-		template, err := parseTemplate(mailhtml, data, rule)
+		template, err := parseTemplate(content, data, rule)
 		if err != nil {
 			return err
 		}

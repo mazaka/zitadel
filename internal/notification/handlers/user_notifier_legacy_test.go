@@ -2095,7 +2095,7 @@ func newUserNotifierLegacy(t *testing.T, ctrl *gomock.Controller, queries *mock.
 	if w.err == nil {
 		if w.message != nil {
 			w.message.email.TriggeringEventType = a.event.Type()
-			channel.EXPECT().HandleMessage(w.message.email).Return(w.message.err)
+			channel.EXPECT().HandleMessage(emailMatcher(a.event, w.message.email)).Return(w.message.err)
 		}
 		if w.messageSMS != nil {
 			w.messageSMS.sms.TriggeringEventType = a.event.Type()
